@@ -48,6 +48,7 @@ import {
 import {
   DbSyncStatus,
   fetchInitialCrmData,
+  subscribeToCrmChanges,
   syncAuditLog,
   syncBusiness,
   syncContentItem,
@@ -82,20 +83,27 @@ export function App() {
 
   useEffect(() => {
     let active = true;
-    fetchInitialCrmData().then((res) => {
-      if (!active) return;
-      setDbStatus(res.status);
-      if (res.businesses) setBusinesses(res.businesses);
-      if (res.roles) setRoles(res.roles);
-      if (res.team) setTeam(res.team);
-      if (res.tasks) setTasks(res.tasks);
-      if (res.leads) setLeads(res.leads);
-      if (res.payments) setPayments(res.payments);
-      if (res.contentItems) setContentItems(res.contentItems);
-      if (res.auditLogs) setAuditLogs(res.auditLogs);
-    });
+    const loadFromSupabase = () => {
+      fetchInitialCrmData().then((res) => {
+        if (!active) return;
+        setDbStatus(res.status);
+        if (res.businesses) setBusinesses(res.businesses);
+        if (res.roles) setRoles(res.roles);
+        if (res.team) setTeam(res.team);
+        if (res.tasks) setTasks(res.tasks);
+        if (res.leads) setLeads(res.leads);
+        if (res.payments) setPayments(res.payments);
+        if (res.contentItems) setContentItems(res.contentItems);
+        if (res.auditLogs) setAuditLogs(res.auditLogs);
+      });
+    };
+
+    loadFromSupabase();
+    const unsubscribe = subscribeToCrmChanges(loadFromSupabase);
+
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 

@@ -262,3 +262,20 @@ export async function syncAuditLog(a: AuditLogEntry) {
     target: a.target,
   });
 }
+
+export function subscribeToCrmChanges(onRemoteChange: () => void): () => void {
+  const channel = supabase
+    .channel('strata-crm-realtime')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public' },
+      () => {
+        onRemoteChange();
+      }
+    )
+    .subscribe();
+
+  return () => {
+    void supabase.removeChannel(channel);
+  };
+}

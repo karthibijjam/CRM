@@ -183,3 +183,14 @@ values
   ('u6', 'Riya Kapoor', 'riya@aureliabotanics.com', 'Growth & Performance Lead', 'growth_lead', 'aurelia', 'u2', 3, 11, 'Active'),
   ('u7', 'Kabir Verma', 'kabir@kinetix.ai', 'Enterprise AE', 'ops_rep', 'kinetix', 'u3', 3, 6, 'Active')
 on conflict (id) do nothing;
+
+-- Enable Supabase Realtime for two-way live sync
+alter publication supabase_realtime add table
+  public.businesses,
+  public.roles,
+  public.team_members,
+  public.tasks,
+  public.leads,
+  public.payments,
+  public.content_items,
+  public.audit_logs;
