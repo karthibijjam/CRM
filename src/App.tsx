@@ -45,6 +45,16 @@ import {
   ProductResearchView,
   ProductVaultView,
 } from './components/views/StrategyAndProductViews';
+import {
+  DbSyncStatus,
+  fetchInitialCrmData,
+  syncAuditLog,
+  syncBusiness,
+  syncContentItem,
+  syncRole,
+  syncTask,
+  syncTeamMember,
+} from './lib/crmRepository';
 import { ContentPlanningView } from './components/views/ContentPlanningView';
 import { MarketingCalendarView } from './components/views/MarketingCalendarView';
 import { AdminPanelView } from './components/views/AdminPanelView';
@@ -65,9 +75,29 @@ export function App() {
   const [taskModalOpen, setTaskModalOpen] = useState(false);
 
   const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
-  const [leads] = useState(INITIAL_LEADS);
-  const [payments] = useState(INITIAL_PAYMENTS);
+  const [leads, setLeads] = useState(INITIAL_LEADS);
+  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
   const [contentItems, setContentItems] = useState<ContentItem[]>(INITIAL_CONTENT_ITEMS);
+  const [dbStatus, setDbStatus] = useState<DbSyncStatus>('connecting');
+
+  useEffect(() => {
+    let active = true;
+    fetchInitialCrmData().then((res) => {
+      if (!active) return;
+      setDbStatus(res.status);
+      if (res.businesses) setBusinesses(res.businesses);
+      if (res.roles) setRoles(res.roles);
+      if (res.team) setTeam(res.team);
+      if (res.tasks) setTasks(res.tasks);
+      if (res.leads) setLeads(res.leads);
+      if (res.payments) setPayments(res.payments);
+      if (res.contentItems) setContentItems(res.contentItems);
+      if (res.auditLogs) setAuditLogs(res.auditLogs);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Derive activeBusinessId and activeModule from URL
   const pathParts = location.pathname.split('/').filter(Boolean);
@@ -136,46 +166,54 @@ export function App() {
 
   const handleToggleTask = (id: string) => {
     setTasks((prev) =>
-      prev.map((t) =>
-        t.id === id
-          ? { ...t, status: t.status === 'Done' ? 'In Progress' : 'Done' }
-          : t
-      )
+      prev.map((t) => {
+        if (t.id !== id) return t;
+        const updated: TaskItem = {
+          ...t,
+          status: t.status === 'Done' ? 'In Progress' : 'Done',
+        };
+        void syncTask(updated);
+        return updated;
+      })
     );
   };
 
   const handleCreateTask = (newTask: TaskItem) => {
     setTasks((prev) => [newTask, ...prev]);
+    void syncTask(newTask);
   };
 
   // Admin handlers
   const handleLogAction = (action: string, target: string) => {
-    setAuditLogs((prev) => [
-      {
-        id: `aud-${Date.now()}`,
-        timestamp: 'Just now',
-        actor: 'Founder (You)',
-        action,
-        target,
-      },
-      ...prev,
-    ]);
+    const entry: AuditLogEntry = {
+      id: `aud-${Date.now()}`,
+      timestamp: 'Just now',
+      actor: 'Founder (You)',
+      action,
+      target,
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+    void syncAuditLog(entry);
   };
 
   const handleAddBusiness = (biz: BusinessUnit) => {
     setBusinesses((prev) => [...prev, biz]);
+    void syncBusiness(biz);
   };
 
   const handleUpdateBusiness = (updated: BusinessUnit) => {
     setBusinesses((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+    void syncBusiness(updated);
   };
 
   const handleAddUser = (user: TeamNode) => {
     setTeam((prev) => [...prev, user]);
+    void syncTeamMember(user);
   };
 
   const handleUpdateUser = (updated: TeamNode) => {
     setTeam((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+    void syncTeamMember(updated);
   };
 
   const handleToggleRoleModule = (roleId: RoleId, moduleId: ModuleId) => {
@@ -186,7 +224,9 @@ export function App() {
         const allowedModules = exists
           ? r.allowedModules.filter((m) => m !== moduleId)
           : [...r.allowedModules, moduleId];
-        return { ...r, allowedModules };
+        const nextRole = { ...r, allowedModules };
+        void syncRole(nextRole);
+        return nextRole;
       })
     );
     handleLogAction(`Toggled module ${moduleId}`, `Role: ${roleId}`);
@@ -197,7 +237,12 @@ export function App() {
     flag: 'canViewFinancials' | 'canDelegateTasks' | 'canSwitchAllBusinesses'
   ) => {
     setRoles((prev) =>
-      prev.map((r) => (r.id === roleId ? { ...r, [flag]: !r[flag] } : r))
+      prev.map((r) => {
+        if (r.id !== roleId) return r;
+        const nextRole = { ...r, [flag]: !r[flag] };
+        void syncRole(nextRole);
+        return nextRole;
+      })
     );
     handleLogAction(`Updated ${flag}`, `Role: ${roleId}`);
   };
@@ -242,12 +287,16 @@ export function App() {
             businesses={businesses}
             team={team}
             contentItems={contentItems}
-            onAddContent={(item) => setContentItems((prev) => [item, ...prev])}
-            onUpdateContent={(updated) =>
+            onAddContent={(item) => {
+              setContentItems((prev) => [item, ...prev]);
+              void syncContentItem(item);
+            }}
+            onUpdateContent={(updated) => {
               setContentItems((prev) =>
                 prev.map((c) => (c.id === updated.id ? updated : c))
-              )
-            }
+              );
+              void syncContentItem(updated);
+            }}
             onSelectModule={handleSelectModule}
           />
         );
@@ -258,12 +307,16 @@ export function App() {
             businesses={businesses}
             team={team}
             contentItems={contentItems}
-            onAddContent={(item) => setContentItems((prev) => [item, ...prev])}
-            onUpdateContent={(updated) =>
+            onAddContent={(item) => {
+              setContentItems((prev) => [item, ...prev]);
+              void syncContentItem(item);
+            }}
+            onUpdateContent={(updated) => {
               setContentItems((prev) =>
                 prev.map((c) => (c.id === updated.id ? updated : c))
-              )
-            }
+              );
+              void syncContentItem(updated);
+            }}
             onSelectModule={handleSelectModule}
           />
         );
@@ -310,6 +363,7 @@ export function App() {
           activeBusiness={activeBusiness}
           activeModule={activeModule}
           activeRole={activeRole}
+          dbStatus={dbStatus}
           onSelectRole={handleSelectRole}
           onOpenCommandPalette={() => setCommandOpen(true)}
           onQuickCreateTask={() => setTaskModalOpen(true)}

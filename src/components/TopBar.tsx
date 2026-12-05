@@ -1,6 +1,7 @@
 import React from 'react';
-import { Bell, Command, Plus, Shield, Sparkles } from 'lucide-react';
+import { Bell, Command, Database, Plus, Shield, Sparkles } from 'lucide-react';
 import { NAV_ITEMS } from '../config/navigation';
+import { DbSyncStatus } from '../lib/crmRepository';
 import { BusinessUnit, ModuleId, RoleDefinition, RoleId } from '../types/crm';
 
 interface TopBarProps {
@@ -8,6 +9,7 @@ interface TopBarProps {
   activeBusiness: BusinessUnit;
   activeModule: ModuleId;
   activeRole: RoleDefinition;
+  dbStatus: DbSyncStatus;
   onSelectRole: (roleId: RoleId) => void;
   onOpenCommandPalette: () => void;
   onQuickCreateTask: () => void;
@@ -18,6 +20,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeBusiness,
   activeModule,
   activeRole,
+  dbStatus,
   onSelectRole,
   onOpenCommandPalette,
   onQuickCreateTask,
@@ -42,8 +45,27 @@ export const TopBar: React.FC<TopBarProps> = ({
         </span>
       </div>
 
-      {/* Right: Command Search, Role Simulator, Quick Action */}
+      {/* Right: DB Status, Command Search, Role Simulator, Quick Action */}
       <div className="flex items-center gap-2.5">
+        <span
+          title="Supabase Connection Status"
+          className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium xl:inline-flex ${
+            dbStatus === 'connected'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+              : dbStatus === 'schema_pending'
+              ? 'border-amber-200 bg-amber-50 text-amber-800'
+              : 'border-slate-200 bg-slate-50 text-slate-500'
+          }`}
+        >
+          <Database className="h-3 w-3" />
+          {dbStatus === 'connected'
+            ? 'Supabase Live'
+            : dbStatus === 'schema_pending'
+            ? 'Supabase: Run SQL'
+            : dbStatus === 'connecting'
+            ? 'Connecting...'
+            : 'Offline Mode'}
+        </span>
         <button
           onClick={onOpenCommandPalette}
           className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-slate-300 hover:bg-white md:flex"
