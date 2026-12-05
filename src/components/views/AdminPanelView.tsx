@@ -138,14 +138,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
 
   const openEditStartup = (biz: BusinessUnit) => {
     setEditingStartup(biz);
-    setSName(biz.name);
-    setSShort(biz.shortName);
-    setSSector(biz.sector);
-    setSTagline(biz.tagline);
+    setSName(biz.name ?? '');
+    setSShort(biz.shortName ?? '');
+    setSSector(biz.sector ?? 'B2B SaaS');
+    setSTagline(biz.tagline ?? '');
     setSLogoUrl(biz.logoUrl ?? '');
     setSStatus(biz.status ?? 'Active');
-    setSLeadCtx(biz.contextLabels.leadEntity);
-    setSProdCtx(biz.contextLabels.productEntity);
+    setSLeadCtx(biz.contextLabels?.leadEntity ?? 'Enterprise & Mid-Market Leads');
+    setSProdCtx(biz.contextLabels?.productEntity ?? 'Core Product SKUs & Tiers');
     setStartupModalOpen(true);
   };
 
@@ -435,6 +435,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       {status === 'Active' ? 'Pause' : 'Activate'}
                     </button>
                     <button
+                      type="button"
                       onClick={() => openEditStartup(biz)}
                       className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-800"
                     >
