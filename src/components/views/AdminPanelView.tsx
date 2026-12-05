@@ -48,40 +48,10 @@ interface AdminPanelViewProps {
 
 type AdminTab = 'startups' | 'users' | 'rbac' | 'system';
 
-const COLOR_PRESETS: Record<
-  string,
-  { badgeClass: string; dotClass: string; label: string }
-> = {
-  emerald: {
-    label: 'Emerald',
-    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-    dotClass: 'bg-emerald-500',
-  },
-  indigo: {
-    label: 'Indigo',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-    dotClass: 'bg-indigo-500',
-  },
-  sky: {
-    label: 'Sky',
-    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
-    dotClass: 'bg-sky-500',
-  },
-  amber: {
-    label: 'Amber',
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
-    dotClass: 'bg-amber-500',
-  },
-  rose: {
-    label: 'Rose',
-    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
-    dotClass: 'bg-rose-500',
-  },
-  violet: {
-    label: 'Violet',
-    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
-    dotClass: 'bg-violet-500',
-  },
+const DEFAULT_BUSINESS_STYLE = {
+  accentColor: 'slate',
+  badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+  dotClass: 'bg-slate-600',
 };
 
 export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
@@ -119,7 +89,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [sShort, setSShort] = useState('');
   const [sSector, setSSector] = useState<BusinessSector>('B2B SaaS');
   const [sTagline, setSTagline] = useState('');
-  const [sColor, setSColor] = useState('violet');
   const [sLogoUrl, setSLogoUrl] = useState('');
   const [sStatus, setSStatus] = useState<'Active' | 'Incubating' | 'Paused'>('Active');
   const [sLeadCtx, setSLeadCtx] = useState('Enterprise & Mid-Market Leads');
@@ -160,7 +129,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setSShort('');
     setSSector('B2B SaaS');
     setSTagline('');
-    setSColor('violet');
     setSLogoUrl('');
     setSStatus('Active');
     setSLeadCtx('Enterprise & Mid-Market Leads');
@@ -174,7 +142,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setSShort(biz.shortName);
     setSSector(biz.sector);
     setSTagline(biz.tagline);
-    setSColor(biz.accentColor in COLOR_PRESETS ? biz.accentColor : 'indigo');
     setSLogoUrl(biz.logoUrl ?? '');
     setSStatus(biz.status ?? 'Active');
     setSLeadCtx(biz.contextLabels.leadEntity);
@@ -185,7 +152,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const handleSaveStartup = (e: React.FormEvent) => {
     e.preventDefault();
     if (!sName.trim()) return;
-    const preset = COLOR_PRESETS[sColor] ?? COLOR_PRESETS.indigo;
 
     if (editingStartup) {
       const updated: BusinessUnit = {
@@ -195,10 +161,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         sector: sSector,
         tagline: sTagline.trim() || `${sSector} Operating Company`,
         status: sStatus,
-        accentColor: sColor,
         logoUrl: sLogoUrl.trim() || undefined,
-        badgeClass: preset.badgeClass,
-        dotClass: preset.dotClass,
         contextLabels: {
           ...editingStartup.contextLabels,
           leadEntity: sLeadCtx,
@@ -221,10 +184,10 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         tagline: sTagline.trim() || `${sSector} Operating Company`,
         status: sStatus,
         enabledModules: NAV_ITEMS.map((m) => m.id).filter((id) => id !== 'admin'),
-        accentColor: sColor,
+        accentColor: DEFAULT_BUSINESS_STYLE.accentColor,
         logoUrl: sLogoUrl.trim() || undefined,
-        badgeClass: preset.badgeClass,
-        dotClass: preset.dotClass,
+        badgeClass: DEFAULT_BUSINESS_STYLE.badgeClass,
+        dotClass: DEFAULT_BUSINESS_STYLE.dotClass,
         headcount: 1,
         monthlyRevenue: 0,
         monthlyExpense: 0,
@@ -835,7 +798,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block font-medium text-slate-700">Sector</label>
                   <select
@@ -862,20 +825,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     <option value="Active">Active</option>
                     <option value="Incubating">Incubating</option>
                     <option value="Paused">Paused</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">Badge Color</label>
-                  <select
-                    value={sColor}
-                    onChange={(e) => setSColor(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    {Object.entries(COLOR_PRESETS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v.label}
-                      </option>
-                    ))}
                   </select>
                 </div>
               </div>
