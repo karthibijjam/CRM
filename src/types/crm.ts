@@ -27,6 +27,7 @@ export interface BusinessUnit {
   status?: 'Active' | 'Incubating' | 'Paused';
   enabledModules?: ModuleId[];
   accentColor: string; // tailwind color key e.g. 'emerald', 'indigo', 'sky', 'amber', 'slate'
+  logoUrl?: string;
   badgeClass: string;
   dotClass: string;
   headcount: number;

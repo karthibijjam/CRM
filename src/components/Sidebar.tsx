@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { NAV_GROUPS, NAV_ITEMS } from '../config/navigation';
 import { BusinessId, BusinessUnit, ModuleId, RoleDefinition } from '../types/crm';
+import { BusinessAvatar } from './BusinessAvatar';
 
 interface SidebarProps {
   businesses: BusinessUnit[];
@@ -83,7 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           }`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${activeBusiness.dotClass}`} />
+            <BusinessAvatar business={activeBusiness} size="sm" />
             {!collapsed && (
               <div className="min-w-0">
                 <div className="truncate text-xs font-semibold text-slate-900">
@@ -124,11 +125,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     }`}
                   >
                     <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`h-2 w-2 shrink-0 rounded-full ${
-                          isSelected ? 'bg-white' : biz.dotClass
-                        }`}
-                      />
+                      <BusinessAvatar business={biz} size="sm" inverted={isSelected} />
                       <div className="min-w-0">
                         <div className="truncate font-medium">{biz.name}</div>
                         <div

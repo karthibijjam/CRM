@@ -18,6 +18,7 @@ import {
   RoleDefinition,
   TaskItem,
 } from '../../types/crm';
+import { BusinessAvatar } from '../BusinessAvatar';
 
 interface ExecutiveOverviewProps {
   businesses: BusinessUnit[];
@@ -88,8 +89,8 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
       {/* Header Banner */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2">
-            <span className={`h-2.5 w-2.5 rounded-full ${activeBusiness.dotClass}`} />
+          <div className="flex items-center gap-2.5">
+            <BusinessAvatar business={activeBusiness} size="md" />
             <h1 className="text-xl font-semibold tracking-tight text-slate-900">
               {activeBusiness.name}
             </h1>
@@ -238,7 +239,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
                   <tr key={biz.id} className="transition hover:bg-slate-50/80">
                     <td className="px-5 py-3.5">
                       <div className="flex items-center gap-2.5">
-                        <span className={`h-2.5 w-2.5 rounded-full ${biz.dotClass}`} />
+                        <BusinessAvatar business={biz} size="sm" />
                         <div>
                           <div className="font-medium text-slate-900">{biz.name}</div>
                           <div className="text-xs text-slate-500">{biz.tagline}</div>

@@ -4,6 +4,7 @@ import {
   Building2,
   Check,
   History,
+  ImagePlus,
   Lock,
   Plus,
   Search,
@@ -14,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { BusinessAvatar } from '../BusinessAvatar';
 import { NAV_ITEMS } from '../../config/navigation';
 import {
   AuditLogEntry,
@@ -118,6 +120,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [sSector, setSSector] = useState<BusinessSector>('B2B SaaS');
   const [sTagline, setSTagline] = useState('');
   const [sColor, setSColor] = useState('violet');
+  const [sLogoUrl, setSLogoUrl] = useState('');
   const [sStatus, setSStatus] = useState<'Active' | 'Incubating' | 'Paused'>('Active');
   const [sLeadCtx, setSLeadCtx] = useState('Enterprise & Mid-Market Leads');
   const [sProdCtx, setSProdCtx] = useState('Core Product SKUs & Tiers');
@@ -158,6 +161,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setSSector('B2B SaaS');
     setSTagline('');
     setSColor('violet');
+    setSLogoUrl('');
     setSStatus('Active');
     setSLeadCtx('Enterprise & Mid-Market Leads');
     setSProdCtx('Core Product SKUs & Tiers');
@@ -171,6 +175,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setSSector(biz.sector);
     setSTagline(biz.tagline);
     setSColor(biz.accentColor in COLOR_PRESETS ? biz.accentColor : 'indigo');
+    setSLogoUrl(biz.logoUrl ?? '');
     setSStatus(biz.status ?? 'Active');
     setSLeadCtx(biz.contextLabels.leadEntity);
     setSProdCtx(biz.contextLabels.productEntity);
@@ -191,6 +196,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         tagline: sTagline.trim() || `${sSector} Operating Company`,
         status: sStatus,
         accentColor: sColor,
+        logoUrl: sLogoUrl.trim() || undefined,
         badgeClass: preset.badgeClass,
         dotClass: preset.dotClass,
         contextLabels: {
@@ -216,6 +222,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         status: sStatus,
         enabledModules: NAV_ITEMS.map((m) => m.id).filter((id) => id !== 'admin'),
         accentColor: sColor,
+        logoUrl: sLogoUrl.trim() || undefined,
         badgeClass: preset.badgeClass,
         dotClass: preset.dotClass,
         headcount: 1,
@@ -395,7 +402,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5">
-                      <span className={`h-3 w-3 rounded-full ${biz.dotClass}`} />
+                      <BusinessAvatar business={biz} size="md" />
                       <div>
                         <h3 className="text-sm font-semibold text-slate-900">{biz.name}</h3>
                         <p className="text-xs text-slate-500">{biz.tagline}</p>
@@ -870,6 +877,60 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Startup Logo (Upload or Image URL)
+                </label>
+                <div className="flex items-center gap-3">
+                  {sLogoUrl ? (
+                    <img
+                      src={sLogoUrl}
+                      alt="Logo preview"
+                      className="h-10 w-10 shrink-0 rounded-lg border border-slate-200 object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-slate-400">
+                      <ImagePlus className="h-4 w-4" />
+                    </div>
+                  )}
+                  <input
+                    value={sLogoUrl}
+                    onChange={(e) => setSLogoUrl(e.target.value)}
+                    placeholder="Paste logo URL or upload image →"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                  />
+                  <label className="shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-medium text-slate-700 hover:bg-slate-100">
+                    Upload
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result === 'string') {
+                            setSLogoUrl(reader.result);
+                          }
+                        };
+                        reader.readAsDataURL(file);
+                      }}
+                    />
+                  </label>
+                  {sLogoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setSLogoUrl('')}
+                      className="text-slate-400 hover:text-rose-600"
+                      title="Remove logo"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  )}
                 </div>
               </div>
 

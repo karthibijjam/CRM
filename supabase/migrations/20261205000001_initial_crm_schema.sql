@@ -10,6 +10,7 @@ create table if not exists public.businesses (
   tagline text not null default '',
   status text not null default 'Active',
   accent_color text not null default 'indigo',
+  logo_url text null,
   badge_class text not null default 'bg-indigo-50 text-indigo-700 border-indigo-200',
   dot_class text not null default 'bg-indigo-500',
   headcount integer not null default 1,
