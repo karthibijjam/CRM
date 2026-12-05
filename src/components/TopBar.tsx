@@ -1,18 +1,20 @@
 import React from 'react';
-import { Bell, Command, Database, Plus, Shield, Sparkles } from 'lucide-react';
+import { Bell, Command, Database, LogOut, Plus, Shield, Sparkles } from 'lucide-react';
 import { NAV_ITEMS } from '../config/navigation';
 import { DbSyncStatus } from '../lib/crmRepository';
-import { BusinessUnit, ModuleId, RoleDefinition, RoleId } from '../types/crm';
+import { BusinessUnit, ModuleId, RoleDefinition, RoleId, TeamNode } from '../types/crm';
 
 interface TopBarProps {
   roles: RoleDefinition[];
   activeBusiness: BusinessUnit;
   activeModule: ModuleId;
   activeRole: RoleDefinition;
+  currentUser: TeamNode;
   dbStatus: DbSyncStatus;
   onSelectRole: (roleId: RoleId) => void;
   onOpenCommandPalette: () => void;
   onQuickCreateTask: () => void;
+  onLogout: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -20,10 +22,12 @@ export const TopBar: React.FC<TopBarProps> = ({
   activeBusiness,
   activeModule,
   activeRole,
+  currentUser,
   dbStatus,
   onSelectRole,
   onOpenCommandPalette,
   onQuickCreateTask,
+  onLogout,
 }) => {
   const currentNav = NAV_ITEMS.find((n) => n.id === activeModule);
 
@@ -105,11 +109,19 @@ export const TopBar: React.FC<TopBarProps> = ({
         )}
 
         <button
+          title={`Signed in as ${currentUser.name} — Sign Out`}
+          onClick={onLogout}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 hover:text-slate-900"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          <span className="hidden md:inline">Sign Out</span>
+        </button>
+
+        <button
           title="Notifications"
           className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
         >
           <Bell className="h-4 w-4" />
-          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
         </button>
       </div>
     </header>

@@ -60,8 +60,28 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
       ? payments
       : payments.filter((p) => p.businessId === activeBusiness.id);
 
-  const netProfit = activeBusiness.monthlyRevenue - activeBusiness.monthlyExpense;
   const operatingCompanies = businesses.filter((b) => b.id !== 'all');
+  const isPortfolio = activeBusiness.id === 'all';
+
+  const displayRevenue = isPortfolio
+    ? operatingCompanies.reduce((sum, b) => sum + b.monthlyRevenue, 0)
+    : activeBusiness.monthlyRevenue;
+  const displayExpense = isPortfolio
+    ? operatingCompanies.reduce((sum, b) => sum + b.monthlyExpense, 0)
+    : activeBusiness.monthlyExpense;
+  const displayHeadcount = isPortfolio
+    ? operatingCompanies.reduce((sum, b) => sum + b.headcount, 0)
+    : activeBusiness.headcount;
+  const displayLeads = isPortfolio ? leads.length : scopedLeads.length;
+  const displayPayments = isPortfolio
+    ? payments.reduce((sum, p) => sum + p.amount, 0)
+    : scopedPayments.reduce((sum, p) => sum + p.amount, 0);
+
+  const netProfit = displayRevenue - displayExpense;
+  const grossMarginPct =
+    displayRevenue > 0
+      ? Number((((displayRevenue - displayExpense) / displayRevenue) * 100).toFixed(1))
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -82,7 +102,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
             Period: Dec 2026 (MTD)
           </span>
           <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
-            Headcount: <strong className="text-slate-900">{activeBusiness.headcount}</strong>
+            Headcount: <strong className="text-slate-900">{displayHeadcount}</strong>
           </span>
         </div>
       </div>
@@ -98,11 +118,11 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
           {activeRole.canViewFinancials ? (
             <>
               <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {fmtCurrency(activeBusiness.monthlyRevenue)}
+                {fmtCurrency(displayRevenue)}
               </div>
-              <div className="mt-1 flex items-center gap-1 text-xs text-emerald-600">
-                <ArrowUpRight className="h-3.5 w-3.5" />
-                <span>+14.2% vs last month</span>
+              <div className="mt-1 flex items-center gap-1 text-xs text-slate-500">
+                <ArrowUpRight className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Live Supabase sync</span>
               </div>
             </>
           ) : (
@@ -125,7 +145,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
                 {fmtCurrency(netProfit)}
               </div>
               <div className="mt-1 text-xs text-slate-500 tabular-nums">
-                Gross Margin: <strong className="text-slate-800">{activeBusiness.grossMarginPct}%</strong>
+                Operating Margin: <strong className="text-slate-800">{grossMarginPct}%</strong>
               </div>
             </>
           ) : (
@@ -143,7 +163,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
             <Users className="h-4 w-4 shrink-0 text-slate-400" />
           </div>
           <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-            {activeBusiness.activeLeads}
+            {displayLeads}
           </div>
           <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
             <span>{scopedLeads.length} priority deals active</span>
@@ -165,10 +185,10 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
           {activeRole.canViewFinancials ? (
             <>
               <div className="mt-2 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">
-                {fmtCurrency(activeBusiness.paymentsCollectedMTD)}
+                {fmtCurrency(displayPayments)}
               </div>
               <div className="mt-1 flex items-center justify-between text-xs text-slate-500">
-                <span>90.8% collection rate</span>
+                <span>{scopedPayments.length} payment records</span>
                 <button
                   onClick={() => onSelectModule('payments')}
                   className="font-medium text-indigo-600 hover:text-indigo-700"

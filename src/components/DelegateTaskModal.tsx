@@ -19,17 +19,18 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
   onClose,
   onCreate,
 }) => {
+  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
   const [title, setTitle] = useState('');
   const [businessId, setBusinessId] = useState<Exclude<BusinessId, 'all'>>(
-    defaultBusinessId === 'all' ? 'aurelia' : defaultBusinessId
+    defaultBusinessId === 'all'
+      ? operatingCompanies[0]?.id ?? 'all'
+      : defaultBusinessId
   );
-  const [assignee, setAssignee] = useState('Meera Nair');
+  const [assignee, setAssignee] = useState(team[0]?.name ?? '');
   const [priority, setPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
   const [dueTime, setDueTime] = useState('03:00 PM');
 
   if (!open) return null;
-
-  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

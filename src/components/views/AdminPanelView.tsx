@@ -125,10 +125,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   // User Form State
   const [uName, setUName] = useState('');
   const [uEmail, setUEmail] = useState('');
+  const [uPassword, setUPassword] = useState('');
   const [uRoleTitle, setURoleTitle] = useState('');
   const [uRoleId, setURoleId] = useState<RoleId>('bu_head');
-  const [uBizId, setUBizId] = useState<BusinessId>('aurelia');
-  const [uReportsTo, setUReportsTo] = useState<string>('u1');
+  const [uBizId, setUBizId] = useState<BusinessId>('all');
+  const [uReportsTo, setUReportsTo] = useState<string>('');
 
   // System settings local state
   const [currency, setCurrency] = useState('USD ($)');
@@ -247,11 +248,12 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const newUser: TeamNode = {
       id: `u-${Date.now()}`,
       name: uName.trim(),
-      email: uEmail.trim(),
+      email: uEmail.trim().toLowerCase(),
+      password: uPassword || 'welcome123',
       roleTitle: uRoleTitle.trim() || roleObj?.title || 'Team Member',
       roleId: uRoleId,
       businessId: uBizId,
-      reportsTo: uReportsTo || 'u1',
+      reportsTo: uReportsTo || team[0]?.id || null,
       level,
       activeTasks: 0,
       status: 'Active',
@@ -260,6 +262,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     onLogAction('Provisioned user', `${newUser.name} (${newUser.roleTitle})`);
     setUName('');
     setUEmail('');
+    setUPassword('');
     setURoleTitle('');
     setUserModalOpen(false);
   };
@@ -954,7 +957,20 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   type="email"
                   value={uEmail}
                   onChange={(e) => setUEmail(e.target.value)}
-                  placeholder="neha@company.com"
+                  placeholder="employee@company.com"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Login Password
+                </label>
+                <input
+                  required
+                  type="password"
+                  value={uPassword}
+                  onChange={(e) => setUPassword(e.target.value)}
+                  placeholder="Initial password for employee login"
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
                 />
               </div>
@@ -984,6 +1000,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onChange={(e) => setUBizId(e.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
                   >
+                    <option value="all">Group Portfolio (All)</option>
                     {operatingCompanies.map((b) => (
                       <option key={b.id} value={b.id}>
                         {b.shortName}

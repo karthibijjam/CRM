@@ -115,6 +115,7 @@ export interface TeamNode {
   id: string;
   name: string;
   email: string;
+  password?: string;
   roleTitle: string;
   roleId: RoleId;
   businessId: BusinessId;

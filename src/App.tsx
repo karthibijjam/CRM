@@ -6,23 +6,17 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import {
-  BUSINESS_UNITS,
-  INITIAL_AUDIT_LOGS,
-  INITIAL_CONTENT_ITEMS,
-  INITIAL_LEADS,
-  INITIAL_PAYMENTS,
-  INITIAL_TASKS,
-  ROLES,
-  TEAM_HIERARCHY,
-} from './data/mockCrmData';
+import { DEFAULT_ROLES, PORTFOLIO_ROOT } from './data/mockCrmData';
 import { getModulePath, SLUG_TO_MODULE } from './config/navigation';
 import {
   AuditLogEntry,
   BusinessId,
   BusinessUnit,
   ContentItem,
+  LeadItem,
   ModuleId,
+  PaymentRecord,
+  ProductVaultItem,
   RoleDefinition,
   RoleId,
   TaskItem,
@@ -32,6 +26,7 @@ import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
 import { CommandPalette } from './components/CommandPalette';
 import { DelegateTaskModal } from './components/DelegateTaskModal';
+import { LoginPage } from './components/LoginPage';
 import { ExecutiveOverview } from './components/views/ExecutiveOverview';
 import {
   LeadsView,
@@ -60,25 +55,39 @@ import { ContentPlanningView } from './components/views/ContentPlanningView';
 import { MarketingCalendarView } from './components/views/MarketingCalendarView';
 import { AdminPanelView } from './components/views/AdminPanelView';
 
+const SESSION_KEY = 'strata_crm_user';
+
 export function App() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [businesses, setBusinesses] = useState<BusinessUnit[]>(BUSINESS_UNITS);
-  const [roles, setRoles] = useState<RoleDefinition[]>(ROLES);
-  const [team, setTeam] = useState<TeamNode[]>(TEAM_HIERARCHY);
-  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(INITIAL_AUDIT_LOGS);
+  const [currentUser, setCurrentUser] = useState<TeamNode | null>(() => {
+    try {
+      const saved = localStorage.getItem(SESSION_KEY);
+      return saved ? (JSON.parse(saved) as TeamNode) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const [businesses, setBusinesses] = useState<BusinessUnit[]>([PORTFOLIO_ROOT]);
+  const [roles, setRoles] = useState<RoleDefinition[]>(DEFAULT_ROLES);
+  const [team, setTeam] = useState<TeamNode[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
 
   const [lastBusinessId, setLastBusinessId] = useState<BusinessId>('all');
-  const [activeRoleId, setActiveRoleId] = useState<RoleId>('founder');
+  const [activeRoleId, setActiveRoleId] = useState<RoleId>(
+    currentUser?.roleId ?? 'founder'
+  );
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [taskModalOpen, setTaskModalOpen] = useState(false);
 
-  const [tasks, setTasks] = useState<TaskItem[]>(INITIAL_TASKS);
-  const [leads, setLeads] = useState(INITIAL_LEADS);
-  const [payments, setPayments] = useState(INITIAL_PAYMENTS);
-  const [contentItems, setContentItems] = useState<ContentItem[]>(INITIAL_CONTENT_ITEMS);
+  const [tasks, setTasks] = useState<TaskItem[]>([]);
+  const [leads, setLeads] = useState<LeadItem[]>([]);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [contentItems, setContentItems] = useState<ContentItem[]>([]);
+  const [products, setProducts] = useState<ProductVaultItem[]>([]);
   const [dbStatus, setDbStatus] = useState<DbSyncStatus>('connecting');
 
   useEffect(() => {
@@ -87,13 +96,19 @@ export function App() {
       fetchInitialCrmData().then((res) => {
         if (!active) return;
         setDbStatus(res.status);
-        if (res.businesses) setBusinesses(res.businesses);
+        if (res.businesses) {
+          const hasPortfolio = res.businesses.some((b) => b.id === 'all');
+          setBusinesses(
+            hasPortfolio ? res.businesses : [PORTFOLIO_ROOT, ...res.businesses]
+          );
+        }
         if (res.roles) setRoles(res.roles);
         if (res.team) setTeam(res.team);
         if (res.tasks) setTasks(res.tasks);
         if (res.leads) setLeads(res.leads);
         if (res.payments) setPayments(res.payments);
         if (res.contentItems) setContentItems(res.contentItems);
+        if (res.products) setProducts(res.products);
         if (res.auditLogs) setAuditLogs(res.auditLogs);
       });
     };
@@ -144,6 +159,38 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const handleLoginSuccess = (user: TeamNode) => {
+    setCurrentUser(user);
+    setActiveRoleId(user.roleId);
+    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
+    const targetBiz = user.businessId || 'all';
+    setLastBusinessId(targetBiz);
+    navigate(getModulePath(targetBiz, 'overview'));
+  };
+
+  const handleBootstrapFounder = (founder: TeamNode) => {
+    setTeam((prev) => [...prev, founder]);
+    void syncTeamMember(founder);
+    handleLoginSuccess(founder);
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem(SESSION_KEY);
+  };
+
+  // Auth Gate — show LoginPage when not signed in
+  if (!currentUser) {
+    return (
+      <LoginPage
+        team={team}
+        dbStatus={dbStatus}
+        onLoginSuccess={handleLoginSuccess}
+        onBootstrapFounder={handleBootstrapFounder}
+      />
+    );
+  }
+
   const handleSelectBusiness = (id: BusinessId) => {
     setLastBusinessId(id);
     const targetModule = activeModule === 'admin' ? 'overview' : activeModule;
@@ -161,7 +208,7 @@ export function App() {
 
     let nextBiz = activeBusiness.id;
     if (!nextRole.canSwitchAllBusinesses && nextBiz === 'all') {
-      nextBiz = businesses.find((b) => b.id !== 'all')?.id ?? 'aurelia';
+      nextBiz = businesses.find((b) => b.id !== 'all')?.id ?? 'all';
       setLastBusinessId(nextBiz);
     }
 
@@ -196,7 +243,7 @@ export function App() {
     const entry: AuditLogEntry = {
       id: `aud-${Date.now()}`,
       timestamp: 'Just now',
-      actor: 'Founder (You)',
+      actor: currentUser.name,
       action,
       target,
     };
@@ -273,6 +320,7 @@ export function App() {
       case 'my_day':
         return (
           <MyDayView
+            businesses={businesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
             tasks={tasks}
@@ -283,11 +331,23 @@ export function App() {
       case 'product_research':
         return <ProductResearchView activeBusiness={activeBusiness} />;
       case 'product_vault':
-        return <ProductVaultView activeBusiness={activeBusiness} />;
+        return (
+          <ProductVaultView
+            businesses={businesses}
+            activeBusiness={activeBusiness}
+            products={products}
+          />
+        );
       case 'gtm':
         return <GtmStrategyView activeBusiness={activeBusiness} />;
       case 'leads':
-        return <LeadsView activeBusiness={activeBusiness} leads={leads} />;
+        return (
+          <LeadsView
+            businesses={businesses}
+            activeBusiness={activeBusiness}
+            leads={leads}
+          />
+        );
       case 'content_planning':
         return (
           <ContentPlanningView
@@ -331,13 +391,20 @@ export function App() {
       case 'payments':
         return (
           <PaymentsView
+            businesses={businesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
             payments={payments}
           />
         );
       case 'pnl':
-        return <PnLView activeBusiness={activeBusiness} activeRole={activeRole} />;
+        return (
+          <PnLView
+            businesses={businesses}
+            activeBusiness={activeBusiness}
+            activeRole={activeRole}
+          />
+        );
       case 'team_hierarchy':
         return (
           <TeamHierarchyView
@@ -371,10 +438,12 @@ export function App() {
           activeBusiness={activeBusiness}
           activeModule={activeModule}
           activeRole={activeRole}
+          currentUser={currentUser}
           dbStatus={dbStatus}
           onSelectRole={handleSelectRole}
           onOpenCommandPalette={() => setCommandOpen(true)}
           onQuickCreateTask={() => setTaskModalOpen(true)}
+          onLogout={handleLogout}
         />
 
         <main className="flex-1 overflow-y-auto p-5 lg:p-7">

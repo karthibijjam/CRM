@@ -5,6 +5,7 @@ import {
   ContentItem,
   LeadItem,
   PaymentRecord,
+  ProductVaultItem,
   RoleDefinition,
   TaskItem,
   TeamNode,
@@ -21,10 +22,11 @@ export async function fetchInitialCrmData(): Promise<{
   leads?: LeadItem[];
   payments?: PaymentRecord[];
   contentItems?: ContentItem[];
+  products?: ProductVaultItem[];
   auditLogs?: AuditLogEntry[];
 }> {
   try {
-    const [bRes, rRes, tRes, taskRes, leadRes, payRes, contentRes, audRes] =
+    const [bRes, rRes, tRes, taskRes, leadRes, payRes, contentRes, prodRes, audRes] =
       await Promise.all([
         supabase.from('businesses').select('*'),
         supabase.from('roles').select('*'),
@@ -33,6 +35,7 @@ export async function fetchInitialCrmData(): Promise<{
         supabase.from('leads').select('*'),
         supabase.from('payments').select('*'),
         supabase.from('content_items').select('*'),
+        supabase.from('product_vault').select('*'),
         supabase
           .from('audit_logs')
           .select('*')
@@ -89,21 +92,21 @@ export async function fetchInitialCrmData(): Promise<{
               canSwitchAllBusinesses: r.can_switch_all_businesses,
             }))
           : undefined,
-      team:
-        tRes.data && tRes.data.length > 0
-          ? tRes.data.map((u) => ({
-              id: u.id,
-              name: u.name,
-              email: u.email,
-              roleTitle: u.role_title,
-              roleId: u.role_id,
-              businessId: u.business_id,
-              reportsTo: u.reports_to,
-              level: u.level,
-              activeTasks: u.active_tasks,
-              status: u.status,
-            }))
-          : undefined,
+      team: tRes.data
+        ? tRes.data.map((u) => ({
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            password: u.password ?? undefined,
+            roleTitle: u.role_title,
+            roleId: u.role_id,
+            businessId: u.business_id,
+            reportsTo: u.reports_to,
+            level: u.level,
+            activeTasks: u.active_tasks,
+            status: u.status,
+          }))
+        : undefined,
       tasks:
         taskRes.data && taskRes.data.length > 0
           ? taskRes.data.map((t) => ({
@@ -160,9 +163,22 @@ export async function fetchInitialCrmData(): Promise<{
               owner: c.owner,
             }))
           : undefined,
-      auditLogs:
-        audRes.data && audRes.data.length > 0
-          ? audRes.data.map((a) => ({
+      products: prodRes.data
+        ? prodRes.data.map((p) => ({
+            id: p.id,
+            skuOrCode: p.sku_or_code,
+            name: p.name,
+            businessId: p.business_id,
+            category: p.category,
+            unitPrice: Number(p.unit_price),
+            unitCost: Number(p.unit_cost),
+            marginPct: Number(p.margin_pct),
+            status: p.status,
+            specSummary: p.spec_summary,
+          }))
+        : undefined,
+      auditLogs: audRes.data
+        ? audRes.data.map((a) => ({
               id: a.id,
               timestamp: a.timestamp,
               actor: a.actor,
@@ -202,6 +218,7 @@ export async function syncTeamMember(u: TeamNode) {
     id: u.id,
     name: u.name,
     email: u.email,
+    password: u.password ?? null,
     role_title: u.roleTitle,
     role_id: u.roleId,
     business_id: u.businessId,

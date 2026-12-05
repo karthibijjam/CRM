@@ -1,16 +1,15 @@
 import React from 'react';
 import { FlaskConical, Rocket } from 'lucide-react';
-import { BUSINESS_UNITS, PRODUCT_VAULT_ITEMS } from '../../data/mockCrmData';
-import { BusinessUnit } from '../../types/crm';
+import { BusinessUnit, ProductVaultItem } from '../../types/crm';
 
 export const ProductResearchView: React.FC<{ activeBusiness: BusinessUnit }> = ({
   activeBusiness,
 }) => (
   <div className="space-y-5">
     <div>
-      <h1 className="text-xl font-semibold text-slate-900">Product Research & Market Intel</h1>
+      <h1 className="text-xl font-semibold text-slate-900">Product Research &amp; Market Intel</h1>
       <p className="text-sm text-slate-500">
-        R&D hypotheses, competitor teardown & consumer insights for {activeBusiness.shortName}
+        R&amp;D hypotheses, competitor teardown &amp; consumer insights for {activeBusiness.shortName}
       </p>
     </div>
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
@@ -49,13 +48,15 @@ export const ProductResearchView: React.FC<{ activeBusiness: BusinessUnit }> = (
   </div>
 );
 
-export const ProductVaultView: React.FC<{ activeBusiness: BusinessUnit }> = ({
-  activeBusiness,
-}) => {
+export const ProductVaultView: React.FC<{
+  businesses: BusinessUnit[];
+  activeBusiness: BusinessUnit;
+  products: ProductVaultItem[];
+}> = ({ businesses, activeBusiness, products }) => {
   const scoped =
     activeBusiness.id === 'all'
-      ? PRODUCT_VAULT_ITEMS
-      : PRODUCT_VAULT_ITEMS.filter((p) => p.businessId === activeBusiness.id);
+      ? products
+      : products.filter((p) => p.businessId === activeBusiness.id);
 
   return (
     <div className="space-y-5">
@@ -70,7 +71,7 @@ export const ProductVaultView: React.FC<{ activeBusiness: BusinessUnit }> = ({
           <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <tr>
               <th className="px-5 py-3">SKU / Code</th>
-              <th className="px-4 py-3">Product Name & Specs</th>
+              <th className="px-4 py-3">Product Name &amp; Specs</th>
               <th className="px-4 py-3">Business</th>
               <th className="px-4 py-3 text-right">Unit Price</th>
               <th className="px-4 py-3 text-right">Margin</th>
@@ -79,7 +80,8 @@ export const ProductVaultView: React.FC<{ activeBusiness: BusinessUnit }> = ({
           </thead>
           <tbody className="divide-y divide-slate-100">
             {scoped.map((item) => {
-              const biz = BUSINESS_UNITS.find((b) => b.id === item.businessId)!;
+              const biz =
+                businesses.find((b) => b.id === item.businessId) ?? businesses[0];
               return (
                 <tr key={item.id} className="hover:bg-slate-50/80">
                   <td className="px-5 py-3.5 font-mono text-xs text-slate-600">
@@ -110,6 +112,13 @@ export const ProductVaultView: React.FC<{ activeBusiness: BusinessUnit }> = ({
                 </tr>
               );
             })}
+            {scoped.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-5 py-10 text-center text-xs text-slate-400">
+                  No products in the vault yet for {activeBusiness.shortName}.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
@@ -129,17 +138,16 @@ export const GtmStrategyView: React.FC<{ activeBusiness: BusinessUnit }> = ({
     </div>
     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
       {[
-        { phase: 'Phase 1 · Positioning & ICP', status: 'Completed', progress: '100%' },
-        { phase: 'Phase 2 · Channel & Partner Rollout', status: 'In Execution', progress: '68%' },
-        { phase: 'Phase 3 · Scale & Territory Expansion', status: 'Planned Q1', progress: '20%' },
+        { phase: 'Phase 1 · Positioning & ICP', status: 'Ready to Plan' },
+        { phase: 'Phase 2 · Channel & Partner Rollout', status: 'Ready to Plan' },
+        { phase: 'Phase 3 · Scale & Territory Expansion', status: 'Ready to Plan' },
       ].map((p) => (
         <div key={p.phase} className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <Rocket className="h-4 w-4 text-indigo-600" />
-            <span className="text-xs font-semibold text-indigo-600">{p.progress}</span>
+            <span className="text-xs font-medium text-slate-400">{p.status}</span>
           </div>
           <h3 className="mt-3 text-sm font-semibold text-slate-900">{p.phase}</h3>
-          <p className="mt-1 text-xs text-slate-500">Status: {p.status}</p>
         </div>
       ))}
     </div>

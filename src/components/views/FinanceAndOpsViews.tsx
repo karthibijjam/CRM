@@ -1,10 +1,6 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Clock, Lock, Plus, ShieldCheck } from 'lucide-react';
 import {
-  BUSINESS_UNITS,
-  PNL_LINES,
-} from '../../data/mockCrmData';
-import {
   BusinessId,
   BusinessUnit,
   LeadItem,
@@ -21,17 +17,18 @@ const fmtCurrency = (n: number) =>
     maximumFractionDigits: 0,
   }).format(n);
 
-const getBizBadge = (id: BusinessId) =>
-  BUSINESS_UNITS.find((b) => b.id === id) ?? BUSINESS_UNITS[0];
+const findBiz = (businesses: BusinessUnit[], id: BusinessId) =>
+  businesses.find((b) => b.id === id) ?? businesses[0];
 
 /* 1. MY DAY & TEAM TASK DELEGATION */
 export const MyDayView: React.FC<{
+  businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
   activeRole: RoleDefinition;
   tasks: TaskItem[];
   onToggleTask: (id: string) => void;
   onOpenCreateTask: () => void;
-}> = ({ activeBusiness, activeRole, tasks, onToggleTask, onOpenCreateTask }) => {
+}> = ({ businesses, activeBusiness, activeRole, tasks, onToggleTask, onOpenCreateTask }) => {
   const scoped =
     activeBusiness.id === 'all'
       ? tasks
@@ -62,7 +59,7 @@ export const MyDayView: React.FC<{
         </div>
         <div className="divide-y divide-slate-100">
           {scoped.map((task) => {
-            const biz = getBizBadge(task.businessId);
+            const biz = findBiz(businesses, task.businessId);
             return (
               <div
                 key={task.id}
@@ -130,9 +127,10 @@ export const MyDayView: React.FC<{
 
 /* 2. LEADS & PIPELINE */
 export const LeadsView: React.FC<{
+  businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
   leads: LeadItem[];
-}> = ({ activeBusiness, leads }) => {
+}> = ({ businesses, activeBusiness, leads }) => {
   const [stageFilter, setStageFilter] = useState<string>('All');
   const scoped = leads.filter(
     (l) =>
@@ -183,7 +181,7 @@ export const LeadsView: React.FC<{
           </thead>
           <tbody className="divide-y divide-slate-100">
             {scoped.map((lead) => {
-              const biz = getBizBadge(lead.businessId);
+              const biz = findBiz(businesses, lead.businessId);
               return (
                 <tr key={lead.id} className="hover:bg-slate-50/80">
                   <td className="px-5 py-3.5">
@@ -222,10 +220,11 @@ export const LeadsView: React.FC<{
 
 /* 3. PAYMENTS & BILLING */
 export const PaymentsView: React.FC<{
+  businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
   activeRole: RoleDefinition;
   payments: PaymentRecord[];
-}> = ({ activeBusiness, activeRole, payments }) => {
+}> = ({ businesses, activeBusiness, activeRole, payments }) => {
   if (!activeRole.canViewFinancials) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-20 text-center">
@@ -267,7 +266,7 @@ export const PaymentsView: React.FC<{
           </thead>
           <tbody className="divide-y divide-slate-100">
             {scoped.map((p) => {
-              const biz = getBizBadge(p.businessId);
+              const biz = findBiz(businesses, p.businessId);
               return (
                 <tr key={p.id} className="hover:bg-slate-50/80">
                   <td className="px-5 py-3.5 font-mono text-xs text-slate-600">{p.reference}</td>
@@ -309,94 +308,99 @@ export const PaymentsView: React.FC<{
 
 /* 4. P&L & UNIT ECONOMICS */
 export const PnLView: React.FC<{
+  businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
   activeRole: RoleDefinition;
-}> = ({ activeBusiness, activeRole }) => {
+}> = ({ businesses, activeBusiness, activeRole }) => {
   if (!activeRole.canViewFinancials) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-20 text-center">
         <Lock className="mb-3 h-7 w-7 text-slate-300" />
-        <h2 className="text-base font-semibold text-slate-900">P&L Statement Restricted</h2>
+        <h2 className="text-base font-semibold text-slate-900">P&amp;L Statement Restricted</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Switch to Founder or BU Head role to inspect consolidated P&L statements.
+          Switch to Founder or BU Head role to inspect consolidated P&amp;L statements.
         </p>
       </div>
     );
   }
 
-  const cols: Exclude<BusinessId, 'all'>[] =
-    activeBusiness.id === 'all'
-      ? ['aurelia', 'kinetix', 'pulseflow', 'verdant']
-      : [activeBusiness.id];
-
-  const getVal = (group: 'Revenue' | 'COGS' | 'OpEx', biz: Exclude<BusinessId, 'all'>) =>
-    PNL_LINES.filter((l) => l.group === group).reduce((acc, l) => acc + l.byBusiness[biz], 0);
+  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
+  const cols =
+    activeBusiness.id === 'all' ? operatingCompanies : [activeBusiness];
 
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">P&L & Unit Economics</h1>
+        <h1 className="text-xl font-semibold text-slate-900">P&amp;L &amp; Unit Economics</h1>
         <p className="text-sm text-slate-500">
-          Monthly Profit & Loss statement ({activeBusiness.shortName})
+          Monthly Profit &amp; Loss statement ({activeBusiness.shortName})
         </p>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            <tr>
-              <th className="px-5 py-3">Line Item</th>
-              {cols.map((c) => (
-                <th key={c} className="px-4 py-3 text-right">
-                  {getBizBadge(c).shortName}
-                </th>
-              ))}
-              {cols.length > 1 && <th className="px-5 py-3 text-right">Consolidated</th>}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {PNL_LINES.map((line) => {
-              const total = cols.reduce((acc, c) => acc + line.byBusiness[c], 0);
-              return (
-                <tr key={line.category} className="hover:bg-slate-50/70">
-                  <td className="px-5 py-3 font-medium text-slate-800">{line.category}</td>
-                  {cols.map((c) => (
-                    <td key={c} className="px-4 py-3 text-right text-slate-700 tabular-nums">
-                      {line.group !== 'Revenue' ? `(${fmtCurrency(line.byBusiness[c])})` : fmtCurrency(line.byBusiness[c])}
-                    </td>
-                  ))}
-                  {cols.length > 1 && (
-                    <td className="px-5 py-3 text-right font-semibold text-slate-900 tabular-nums">
-                      {line.group !== 'Revenue' ? `(${fmtCurrency(total)})` : fmtCurrency(total)}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-            <tr className="bg-slate-900 text-white">
-              <td className="px-5 py-3.5 font-semibold">Net Operating Profit (EBITDA)</td>
-              {cols.map((c) => {
-                const net = getVal('Revenue', c) - getVal('COGS', c) - getVal('OpEx', c);
-                return (
-                  <td key={c} className="px-4 py-3.5 text-right font-semibold tabular-nums">
-                    {fmtCurrency(net)}
+      {cols.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-300 bg-white py-14 text-center text-xs text-slate-500">
+          No operating startups added yet. Add your first startup in the Admin Control Panel to track P&amp;L.
+        </div>
+      ) : (
+        <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              <tr>
+                <th className="px-5 py-3">Line Item</th>
+                {cols.map((c) => (
+                  <th key={c.id} className="px-4 py-3 text-right">
+                    {c.shortName}
+                  </th>
+                ))}
+                {cols.length > 1 && <th className="px-5 py-3 text-right">Consolidated</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              <tr className="hover:bg-slate-50/70">
+                <td className="px-5 py-3 font-medium text-slate-800">Gross Revenue</td>
+                {cols.map((c) => (
+                  <td key={c.id} className="px-4 py-3 text-right text-slate-700 tabular-nums">
+                    {fmtCurrency(c.monthlyRevenue)}
                   </td>
-                );
-              })}
-              {cols.length > 1 && (
-                <td className="px-5 py-3.5 text-right font-bold tabular-nums">
-                  {fmtCurrency(
-                    cols.reduce(
-                      (acc, c) => acc + (getVal('Revenue', c) - getVal('COGS', c) - getVal('OpEx', c)),
-                      0
-                    )
-                  )}
-                </td>
-              )}
-            </tr>
-          </tbody>
-        </table>
-      </div>
+                ))}
+                {cols.length > 1 && (
+                  <td className="px-5 py-3 text-right font-semibold text-slate-900 tabular-nums">
+                    {fmtCurrency(cols.reduce((acc, c) => acc + c.monthlyRevenue, 0))}
+                  </td>
+                )}
+              </tr>
+              <tr className="hover:bg-slate-50/70">
+                <td className="px-5 py-3 font-medium text-slate-800">Total Operating Expenses</td>
+                {cols.map((c) => (
+                  <td key={c.id} className="px-4 py-3 text-right text-slate-700 tabular-nums">
+                    ({fmtCurrency(c.monthlyExpense)})
+                  </td>
+                ))}
+                {cols.length > 1 && (
+                  <td className="px-5 py-3 text-right font-semibold text-slate-900 tabular-nums">
+                    ({fmtCurrency(cols.reduce((acc, c) => acc + c.monthlyExpense, 0))})
+                  </td>
+                )}
+              </tr>
+              <tr className="bg-slate-900 text-white">
+                <td className="px-5 py-3.5 font-semibold">Net Operating Profit (EBITDA)</td>
+                {cols.map((c) => (
+                  <td key={c.id} className="px-4 py-3.5 text-right font-semibold tabular-nums">
+                    {fmtCurrency(c.monthlyRevenue - c.monthlyExpense)}
+                  </td>
+                ))}
+                {cols.length > 1 && (
+                  <td className="px-5 py-3.5 text-right font-bold tabular-nums">
+                    {fmtCurrency(
+                      cols.reduce((acc, c) => acc + (c.monthlyRevenue - c.monthlyExpense), 0)
+                    )}
+                  </td>
+                )}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 };
