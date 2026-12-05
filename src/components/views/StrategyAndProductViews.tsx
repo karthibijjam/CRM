@@ -99,7 +99,7 @@ export const ProductVaultView: React.FC<{
                     </span>
                   </td>
                   <td className="px-4 py-3.5 text-right font-medium text-slate-900 tabular-nums">
-                    ${item.unitPrice}
+                    ₹{item.unitPrice.toLocaleString('en-IN')}
                   </td>
                   <td className="px-4 py-3.5 text-right font-semibold text-emerald-600 tabular-nums">
                     {item.marginPct}%

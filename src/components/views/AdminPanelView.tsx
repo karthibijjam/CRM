@@ -104,7 +104,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [uReportsTo, setUReportsTo] = useState<string>('');
 
   // System settings local state
-  const [currency, setCurrency] = useState('USD ($)');
+  const [currency, setCurrency] = useState('INR (₹)');
   const [fiscalStart, setFiscalStart] = useState('April');
   const [autoConsolidate, setAutoConsolidate] = useState(true);
 
@@ -695,8 +695,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   }}
                   className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800"
                 >
-                  <option>USD ($)</option>
                   <option>INR (₹)</option>
+                  <option>USD ($)</option>
                   <option>EUR (€)</option>
                   <option>GBP (£)</option>
                 </select>
