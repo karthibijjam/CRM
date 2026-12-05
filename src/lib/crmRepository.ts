@@ -194,7 +194,7 @@ export async function fetchInitialCrmData(): Promise<{
 }
 
 export async function syncBusiness(b: BusinessUnit) {
-  await supabase.from('businesses').upsert({
+  const payload = {
     id: b.id,
     name: b.name,
     short_name: b.shortName,
@@ -212,7 +212,16 @@ export async function syncBusiness(b: BusinessUnit) {
     active_leads: b.activeLeads,
     payments_collected_mtd: b.paymentsCollectedMTD,
     context_labels: b.contextLabels,
-  });
+  };
+
+  const { error } = await supabase.from('businesses').upsert(payload);
+  if (error) {
+    console.error('Supabase syncBusiness error:', error.message);
+    if (error.message.includes('logo_url')) {
+      const { logo_url: _omit, ...fallback } = payload;
+      await supabase.from('businesses').upsert(fallback);
+    }
+  }
 }
 
 export async function syncTeamMember(u: TeamNode) {

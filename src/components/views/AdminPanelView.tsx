@@ -863,9 +863,25 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         if (!file) return;
                         const reader = new FileReader();
                         reader.onload = () => {
-                          if (typeof reader.result === 'string') {
-                            setSLogoUrl(reader.result);
-                          }
+                          if (typeof reader.result !== 'string') return;
+                          const img = new Image();
+                          img.onload = () => {
+                            const maxDim = 256;
+                            const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+                            const w = Math.max(1, Math.round(img.width * scale));
+                            const h = Math.max(1, Math.round(img.height * scale));
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            if (ctx) {
+                              ctx.drawImage(img, 0, 0, w, h);
+                              setSLogoUrl(canvas.toDataURL('image/png'));
+                            } else {
+                              setSLogoUrl(reader.result as string);
+                            }
+                          };
+                          img.src = reader.result;
                         };
                         reader.readAsDataURL(file);
                       }}
