@@ -1,5 +1,5 @@
 -- Strata OS Multi-Business CRM — Initial Postgres Schema & Seed Data
--- Run this in the Supabase SQL Editor for project: twxtkolgkdrcvjltagqd
+-- Run this in the Supabase SQL Editor for project: kvpmedhjuqdvkgyrbtrv
 
 -- 1. Operating Businesses / Startups
 create table if not exists public.businesses (

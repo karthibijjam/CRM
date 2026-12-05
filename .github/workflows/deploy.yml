@@ -27,8 +27,8 @@ jobs:
       - run: npm run build
         env:
           VITE_BASE_PATH: /CRM/
-          VITE_SUPABASE_URL: https://twxtkolgkdrcvjltagqd.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_IB3XN-YS-5GWcwbS47liAA_CfTcZoX4
+          VITE_SUPABASE_URL: https://kvpmedhjuqdvkgyrbtrv.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_6OIxUTKUV7oiJacz5Eb1sA_BItmwWCr
       - run: cp dist/index.html dist/404.html
       - uses: actions/upload-pages-artifact@v3
         with:
