@@ -168,12 +168,6 @@ export function App() {
     navigate(getModulePath(targetBiz, 'overview'));
   };
 
-  const handleBootstrapFounder = (founder: TeamNode) => {
-    setTeam((prev) => [...prev, founder]);
-    void syncTeamMember(founder);
-    handleLoginSuccess(founder);
-  };
-
   const handleLogout = () => {
     setCurrentUser(null);
     localStorage.removeItem(SESSION_KEY);
@@ -181,14 +175,7 @@ export function App() {
 
   // Auth Gate — show LoginPage when not signed in
   if (!currentUser) {
-    return (
-      <LoginPage
-        team={team}
-        dbStatus={dbStatus}
-        onLoginSuccess={handleLoginSuccess}
-        onBootstrapFounder={handleBootstrapFounder}
-      />
-    );
+    return <LoginPage team={team} onLoginSuccess={handleLoginSuccess} />;
   }
 
   const handleSelectBusiness = (id: BusinessId) => {
