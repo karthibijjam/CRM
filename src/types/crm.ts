@@ -1,0 +1,146 @@
+export type BusinessId = string;
+
+export type BusinessSector = 'Portfolio' | 'FMCG' | 'B2B SaaS' | 'DevTools' | 'D2C' | 'Services';
+
+export type RoleId = 'founder' | 'bu_head' | 'growth_lead' | 'product_lead' | 'ops_rep';
+
+export type ModuleId =
+  | 'overview'
+  | 'my_day'
+  | 'product_research'
+  | 'product_vault'
+  | 'gtm'
+  | 'leads'
+  | 'content_planning'
+  | 'marketing_calendar'
+  | 'payments'
+  | 'pnl'
+  | 'team_hierarchy'
+  | 'admin';
+
+export interface BusinessUnit {
+  id: BusinessId;
+  name: string;
+  shortName: string;
+  sector: BusinessSector;
+  tagline: string;
+  status?: 'Active' | 'Incubating' | 'Paused';
+  enabledModules?: ModuleId[];
+  accentColor: string; // tailwind color key e.g. 'emerald', 'indigo', 'sky', 'amber', 'slate'
+  badgeClass: string;
+  dotClass: string;
+  headcount: number;
+  monthlyRevenue: number;
+  monthlyExpense: number;
+  grossMarginPct: number;
+  activeLeads: number;
+  paymentsCollectedMTD: number;
+  contextLabels: {
+    leadEntity: string;
+    productEntity: string;
+    gtmFocus: string;
+    marketingChannel: string;
+    revenueMetric: string;
+  };
+}
+
+export interface RoleDefinition {
+  id: RoleId;
+  title: string;
+  level: string;
+  scope: string;
+  allowedModules: ModuleId[];
+  canViewFinancials: boolean;
+  canDelegateTasks: boolean;
+  canSwitchAllBusinesses: boolean;
+}
+
+export interface TaskItem {
+  id: string;
+  title: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  module: ModuleId;
+  assignee: string;
+  assigneeRole: string;
+  dueTime: string;
+  priority: 'P0' | 'P1' | 'P2';
+  status: 'In Progress' | 'Scheduled' | 'Blocked' | 'Done';
+  delegatedByFounder?: boolean;
+}
+
+export interface LeadItem {
+  id: string;
+  name: string;
+  company: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  stage: 'New' | 'Qualified' | 'Proposal' | 'Negotiation' | 'Won';
+  value: number;
+  source: string;
+  owner: string;
+  score: number;
+  lastTouch: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  reference: string;
+  customer: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  amount: number;
+  method: 'Stripe' | 'Wire / ACH' | 'Razorpay' | 'Distributor Net-30';
+  status: 'Settled' | 'Pending' | 'Overdue';
+  date: string;
+}
+
+export interface PnLLineItem {
+  category: string;
+  group: 'Revenue' | 'COGS' | 'OpEx' | 'Net';
+  byBusiness: Record<Exclude<BusinessId, 'all'>, number>;
+}
+
+export interface ProductVaultItem {
+  id: string;
+  skuOrCode: string;
+  name: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  category: string;
+  unitPrice: number;
+  unitCost: number;
+  marginPct: number;
+  status: 'Active' | 'R&D' | 'Scaling';
+  specSummary: string;
+}
+
+export interface TeamNode {
+  id: string;
+  name: string;
+  email: string;
+  roleTitle: string;
+  roleId: RoleId;
+  businessId: BusinessId;
+  reportsTo: string | null;
+  level: 1 | 2 | 3;
+  activeTasks: number;
+  status: 'Active' | 'Invited' | 'Suspended';
+}
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  action: string;
+  target: string;
+}
+
+export type ContentStage = 'Drafting' | 'In Review' | 'Approved' | 'Scheduled' | 'Published';
+
+export interface ContentItem {
+  id: string;
+  title: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  channel: 'Instagram' | 'YouTube' | 'LinkedIn' | 'Blog / Docs' | 'Meta Ads' | 'Email';
+  format: string;
+  postDate: string; // YYYY-MM-DD
+  stage: ContentStage;
+  owner: string;
+}

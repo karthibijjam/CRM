@@ -1,0 +1,95 @@
+import React from 'react';
+import { Bell, Command, Plus, Shield, Sparkles } from 'lucide-react';
+import { NAV_ITEMS } from '../config/navigation';
+import { BusinessUnit, ModuleId, RoleDefinition, RoleId } from '../types/crm';
+
+interface TopBarProps {
+  roles: RoleDefinition[];
+  activeBusiness: BusinessUnit;
+  activeModule: ModuleId;
+  activeRole: RoleDefinition;
+  onSelectRole: (roleId: RoleId) => void;
+  onOpenCommandPalette: () => void;
+  onQuickCreateTask: () => void;
+}
+
+export const TopBar: React.FC<TopBarProps> = ({
+  roles,
+  activeBusiness,
+  activeModule,
+  activeRole,
+  onSelectRole,
+  onOpenCommandPalette,
+  onQuickCreateTask,
+}) => {
+  const currentNav = NAV_ITEMS.find((n) => n.id === activeModule);
+
+  return (
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+      {/* Left: Breadcrumb & Dynamic Context Badge */}
+      <div className="flex min-w-0 items-center gap-3">
+        <div className="flex items-center gap-2 text-sm">
+          <span className="font-medium text-slate-500">{activeBusiness.shortName}</span>
+          <span className="text-slate-300">/</span>
+          <span className="font-semibold text-slate-900">{currentNav?.label}</span>
+        </div>
+
+        <span
+          className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium sm:inline-flex ${activeBusiness.badgeClass}`}
+        >
+          <Sparkles className="h-3 w-3" />
+          {activeBusiness.sector} Context
+        </span>
+      </div>
+
+      {/* Right: Command Search, Role Simulator, Quick Action */}
+      <div className="flex items-center gap-2.5">
+        <button
+          onClick={onOpenCommandPalette}
+          className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-slate-300 hover:bg-white md:flex"
+        >
+          <Command className="h-3.5 w-3.5 text-slate-400" />
+          <span>Jump to module or company...</span>
+          <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-slate-500">
+            ⌘K
+          </kbd>
+        </button>
+
+        {/* Multi-Level Role Switcher */}
+        <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs">
+          <Shield className="h-3.5 w-3.5 text-indigo-600" />
+          <span className="hidden text-slate-400 lg:inline">View as:</span>
+          <select
+            value={activeRole.id}
+            onChange={(e) => onSelectRole(e.target.value as RoleId)}
+            className="cursor-pointer bg-transparent font-medium text-slate-800 focus:outline-none"
+          >
+            {roles.map((role) => (
+              <option key={role.id} value={role.id}>
+                {role.title}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {activeRole.canDelegateTasks && (
+          <button
+            onClick={onQuickCreateTask}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Delegate Task</span>
+          </button>
+        )}
+
+        <button
+          title="Notifications"
+          className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+        >
+          <Bell className="h-4 w-4" />
+          <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-rose-500" />
+        </button>
+      </div>
+    </header>
+  );
+};

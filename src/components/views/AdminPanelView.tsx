@@ -1,0 +1,1042 @@
+import React, { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Building2,
+  Check,
+  History,
+  Lock,
+  Plus,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Sliders,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { NAV_ITEMS } from '../../config/navigation';
+import {
+  AuditLogEntry,
+  BusinessId,
+  BusinessSector,
+  BusinessUnit,
+  ModuleId,
+  RoleDefinition,
+  RoleId,
+  TeamNode,
+} from '../../types/crm';
+
+interface AdminPanelViewProps {
+  businesses: BusinessUnit[];
+  roles: RoleDefinition[];
+  team: TeamNode[];
+  auditLogs: AuditLogEntry[];
+  activeRole: RoleDefinition;
+  onAddBusiness: (biz: BusinessUnit) => void;
+  onUpdateBusiness: (biz: BusinessUnit) => void;
+  onAddUser: (user: TeamNode) => void;
+  onUpdateUser: (user: TeamNode) => void;
+  onToggleRoleModule: (roleId: RoleId, moduleId: ModuleId) => void;
+  onToggleRoleFlag: (
+    roleId: RoleId,
+    flag: 'canViewFinancials' | 'canDelegateTasks' | 'canSwitchAllBusinesses'
+  ) => void;
+  onLogAction: (action: string, target: string) => void;
+}
+
+type AdminTab = 'startups' | 'users' | 'rbac' | 'system';
+
+const COLOR_PRESETS: Record<
+  string,
+  { badgeClass: string; dotClass: string; label: string }
+> = {
+  emerald: {
+    label: 'Emerald',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    dotClass: 'bg-emerald-500',
+  },
+  indigo: {
+    label: 'Indigo',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+    dotClass: 'bg-indigo-500',
+  },
+  sky: {
+    label: 'Sky',
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
+    dotClass: 'bg-sky-500',
+  },
+  amber: {
+    label: 'Amber',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    dotClass: 'bg-amber-500',
+  },
+  rose: {
+    label: 'Rose',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+    dotClass: 'bg-rose-500',
+  },
+  violet: {
+    label: 'Violet',
+    badgeClass: 'bg-violet-50 text-violet-700 border-violet-200',
+    dotClass: 'bg-violet-500',
+  },
+};
+
+export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
+  businesses,
+  roles,
+  team,
+  auditLogs,
+  activeRole,
+  onAddBusiness,
+  onUpdateBusiness,
+  onAddUser,
+  onUpdateUser,
+  onToggleRoleModule,
+  onToggleRoleFlag,
+  onLogAction,
+}) => {
+  const navigate = useNavigate();
+  const { adminTab } = useParams<{ adminTab?: string }>();
+  const validTabs: AdminTab[] = ['startups', 'users', 'rbac', 'system'];
+  const tab: AdminTab = validTabs.includes(adminTab as AdminTab)
+    ? (adminTab as AdminTab)
+    : 'startups';
+  const setTab = (nextTab: AdminTab) => navigate(`/admin/${nextTab}`);
+
+  const [userSearch, setUserSearch] = useState('');
+  const [userBizFilter, setUserBizFilter] = useState<string>('all');
+
+  // Modals
+  const [startupModalOpen, setStartupModalOpen] = useState(false);
+  const [editingStartup, setEditingStartup] = useState<BusinessUnit | null>(null);
+  const [userModalOpen, setUserModalOpen] = useState(false);
+
+  // Startup Form State
+  const [sName, setSName] = useState('');
+  const [sShort, setSShort] = useState('');
+  const [sSector, setSSector] = useState<BusinessSector>('B2B SaaS');
+  const [sTagline, setSTagline] = useState('');
+  const [sColor, setSColor] = useState('violet');
+  const [sStatus, setSStatus] = useState<'Active' | 'Incubating' | 'Paused'>('Active');
+  const [sLeadCtx, setSLeadCtx] = useState('Enterprise & Mid-Market Leads');
+  const [sProdCtx, setSProdCtx] = useState('Core Product SKUs & Tiers');
+
+  // User Form State
+  const [uName, setUName] = useState('');
+  const [uEmail, setUEmail] = useState('');
+  const [uRoleTitle, setURoleTitle] = useState('');
+  const [uRoleId, setURoleId] = useState<RoleId>('bu_head');
+  const [uBizId, setUBizId] = useState<BusinessId>('aurelia');
+  const [uReportsTo, setUReportsTo] = useState<string>('u1');
+
+  // System settings local state
+  const [currency, setCurrency] = useState('USD ($)');
+  const [fiscalStart, setFiscalStart] = useState('April');
+  const [autoConsolidate, setAutoConsolidate] = useState(true);
+
+  if (activeRole.id !== 'founder') {
+    return (
+      <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-20 text-center">
+        <Lock className="mb-3 h-7 w-7 text-slate-300" />
+        <h2 className="text-base font-semibold text-slate-900">Founder Control Plane Only</h2>
+        <p className="mt-1 max-w-md text-sm text-slate-500">
+          The Admin Control Panel is restricted to the Founder & Group CEO role. Switch back to
+          Founder in the top bar to manage startups, users, and RBAC policies.
+        </p>
+      </div>
+    );
+  }
+
+  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
+
+  const openNewStartup = () => {
+    setEditingStartup(null);
+    setSName('');
+    setSShort('');
+    setSSector('B2B SaaS');
+    setSTagline('');
+    setSColor('violet');
+    setSStatus('Active');
+    setSLeadCtx('Enterprise & Mid-Market Leads');
+    setSProdCtx('Core Product SKUs & Tiers');
+    setStartupModalOpen(true);
+  };
+
+  const openEditStartup = (biz: BusinessUnit) => {
+    setEditingStartup(biz);
+    setSName(biz.name);
+    setSShort(biz.shortName);
+    setSSector(biz.sector);
+    setSTagline(biz.tagline);
+    setSColor(biz.accentColor in COLOR_PRESETS ? biz.accentColor : 'indigo');
+    setSStatus(biz.status ?? 'Active');
+    setSLeadCtx(biz.contextLabels.leadEntity);
+    setSProdCtx(biz.contextLabels.productEntity);
+    setStartupModalOpen(true);
+  };
+
+  const handleSaveStartup = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sName.trim()) return;
+    const preset = COLOR_PRESETS[sColor] ?? COLOR_PRESETS.indigo;
+
+    if (editingStartup) {
+      const updated: BusinessUnit = {
+        ...editingStartup,
+        name: sName.trim(),
+        shortName: sShort.trim() || sName.trim().split(' ')[0],
+        sector: sSector,
+        tagline: sTagline.trim() || `${sSector} Operating Company`,
+        status: sStatus,
+        accentColor: sColor,
+        badgeClass: preset.badgeClass,
+        dotClass: preset.dotClass,
+        contextLabels: {
+          ...editingStartup.contextLabels,
+          leadEntity: sLeadCtx,
+          productEntity: sProdCtx,
+        },
+      };
+      onUpdateBusiness(updated);
+      onLogAction('Updated startup config', updated.name);
+    } else {
+      const newId = sName
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .slice(0, 18);
+      const created: BusinessUnit = {
+        id: `${newId}-${Date.now().toString().slice(-3)}`,
+        name: sName.trim(),
+        shortName: sShort.trim() || sName.trim().split(' ')[0],
+        sector: sSector,
+        tagline: sTagline.trim() || `${sSector} Operating Company`,
+        status: sStatus,
+        enabledModules: NAV_ITEMS.map((m) => m.id).filter((id) => id !== 'admin'),
+        accentColor: sColor,
+        badgeClass: preset.badgeClass,
+        dotClass: preset.dotClass,
+        headcount: 1,
+        monthlyRevenue: 0,
+        monthlyExpense: 0,
+        grossMarginPct: 0,
+        activeLeads: 0,
+        paymentsCollectedMTD: 0,
+        contextLabels: {
+          leadEntity: sLeadCtx,
+          productEntity: sProdCtx,
+          gtmFocus: 'Initial Market Validation & Launch',
+          marketingChannel: 'Organic, Paid & Outbound',
+          revenueMetric: 'Monthly Recurring & Direct Revenue',
+        },
+      };
+      onAddBusiness(created);
+      onLogAction('Created new startup', created.name);
+    }
+    setStartupModalOpen(false);
+  };
+
+  const handleSaveUser = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uName.trim() || !uEmail.trim()) return;
+    const roleObj = roles.find((r) => r.id === uRoleId);
+    const level: 1 | 2 | 3 =
+      uRoleId === 'founder' ? 1 : uRoleId === 'bu_head' ? 2 : 3;
+
+    const newUser: TeamNode = {
+      id: `u-${Date.now()}`,
+      name: uName.trim(),
+      email: uEmail.trim(),
+      roleTitle: uRoleTitle.trim() || roleObj?.title || 'Team Member',
+      roleId: uRoleId,
+      businessId: uBizId,
+      reportsTo: uReportsTo || 'u1',
+      level,
+      activeTasks: 0,
+      status: 'Active',
+    };
+    onAddUser(newUser);
+    onLogAction('Provisioned user', `${newUser.name} (${newUser.roleTitle})`);
+    setUName('');
+    setUEmail('');
+    setURoleTitle('');
+    setUserModalOpen(false);
+  };
+
+  const filteredUsers = team.filter((u) => {
+    const matchesSearch =
+      u.name.toLowerCase().includes(userSearch.toLowerCase()) ||
+      u.email.toLowerCase().includes(userSearch.toLowerCase()) ||
+      u.roleTitle.toLowerCase().includes(userSearch.toLowerCase());
+    const matchesBiz = userBizFilter === 'all' || u.businessId === userBizFilter;
+    return matchesSearch && matchesBiz;
+  });
+
+  const editableRoles = roles.filter((r) => r.id !== 'founder');
+  const governableModules = NAV_ITEMS.filter((m) => m.id !== 'admin');
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+        <div>
+          <div className="flex items-center gap-2">
+            <Settings2 className="h-5 w-5 text-indigo-600" />
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              Founder Admin Control Panel
+            </h1>
+          </div>
+          <p className="mt-1 text-sm text-slate-500">
+            Centralized governance for your operating startups, team accounts, and role permissions
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setTab('users');
+              setUserModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+          >
+            <UserPlus className="h-3.5 w-3.5" /> Invite User
+          </button>
+          <button
+            onClick={() => {
+              setTab('startups');
+              openNewStartup();
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white shadow-sm hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Startup
+          </button>
+        </div>
+      </div>
+
+      {/* Top Admin Summary Strip */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs font-medium text-slate-500">Operating Startups</div>
+          <div className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {operatingCompanies.length}
+          </div>
+          <div className="mt-1 text-[11px] text-emerald-600">
+            {operatingCompanies.filter((b) => (b.status ?? 'Active') === 'Active').length} Active
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs font-medium text-slate-500">Provisioned Users</div>
+          <div className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {team.length}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">
+            {team.filter((u) => u.status === 'Active').length} Active ·{' '}
+            {team.filter((u) => u.status === 'Suspended').length} Suspended
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs font-medium text-slate-500">Hierarchy Roles</div>
+          <div className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {roles.length}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">L1 Executive → L4 Ops</div>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs">
+          <div className="text-xs font-medium text-slate-500">Audit Events</div>
+          <div className="mt-1.5 text-2xl font-semibold text-slate-900 tabular-nums">
+            {auditLogs.length}
+          </div>
+          <div className="mt-1 text-[11px] text-slate-500">Real-time governance log</div>
+        </div>
+      </div>
+
+      {/* Sub-Navigation Tabs */}
+      <div className="flex flex-wrap gap-1 border-b border-slate-200">
+        {[
+          { id: 'startups', label: 'Startups & Companies', icon: Building2 },
+          { id: 'users', label: 'Users & Access', icon: Users },
+          { id: 'rbac', label: 'Roles & RBAC Matrix', icon: ShieldCheck },
+          { id: 'system', label: 'System & Audit Log', icon: Sliders },
+        ].map((t) => {
+          const Icon = t.icon;
+          const active = tab === t.id;
+          return (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id as AdminTab)}
+              className={`flex items-center gap-2 border-b-2 px-4 py-2.5 text-xs font-semibold transition ${
+                active
+                  ? 'border-slate-900 text-slate-900'
+                  : 'border-transparent text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* TAB 1: STARTUPS & COMPANIES */}
+      {tab === 'startups' && (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          {operatingCompanies.map((biz) => {
+            const assignedCount = team.filter((u) => u.businessId === biz.id).length;
+            const status = biz.status ?? 'Active';
+            return (
+              <div
+                key={biz.id}
+                className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className={`h-3 w-3 rounded-full ${biz.dotClass}`} />
+                      <div>
+                        <h3 className="text-sm font-semibold text-slate-900">{biz.name}</h3>
+                        <p className="text-xs text-slate-500">{biz.tagline}</p>
+                      </div>
+                    </div>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                        status === 'Active'
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : status === 'Incubating'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {status}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg bg-slate-50 p-3 text-xs">
+                    <div>
+                      <div className="text-[10px] text-slate-400">Sector</div>
+                      <div className="font-medium text-slate-800">{biz.sector}</div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">Assigned Users</div>
+                      <div className="font-medium text-slate-800 tabular-nums">
+                        {assignedCount} leads/reps
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-400">Active Leads</div>
+                      <div className="font-medium text-slate-800 tabular-nums">
+                        {biz.activeLeads}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 space-y-1 text-[11px] text-slate-500">
+                    <div>
+                      <span className="font-medium text-slate-700">Lead Context:</span>{' '}
+                      {biz.contextLabels.leadEntity}
+                    </div>
+                    <div>
+                      <span className="font-medium text-slate-700">Product Context:</span>{' '}
+                      {biz.contextLabels.productEntity}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+                  <span className="text-[11px] text-slate-400">
+                    ID: <code className="font-mono">{biz.id}</code>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => {
+                        const nextStatus =
+                          status === 'Active' ? 'Paused' : 'Active';
+                        onUpdateBusiness({ ...biz, status: nextStatus });
+                        onLogAction(
+                          `Set startup ${nextStatus}`,
+                          biz.name
+                        );
+                      }}
+                      className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      {status === 'Active' ? 'Pause' : 'Activate'}
+                    </button>
+                    <button
+                      onClick={() => openEditStartup(biz)}
+                      className="rounded-lg bg-slate-900 px-3 py-1 text-xs font-medium text-white hover:bg-slate-800"
+                    >
+                      Configure
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TAB 2: USERS & ACCESS */}
+      {tab === 'users' && (
+        <div className="space-y-4">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="relative w-full sm:max-w-xs">
+              <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+              <input
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Search name, email, or role..."
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-8 pr-3 text-xs text-slate-900 focus:border-slate-400 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <select
+                value={userBizFilter}
+                onChange={(e) => setUserBizFilter(e.target.value)}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:outline-none"
+              >
+                <option value="all">All Businesses</option>
+                {operatingCompanies.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">User</th>
+                  <th className="px-4 py-3">Role Level</th>
+                  <th className="px-4 py-3">Assigned Startup</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredUsers.map((u) => {
+                  const isFounder = u.roleId === 'founder';
+                  return (
+                    <tr key={u.id} className="hover:bg-slate-50/70">
+                      <td className="px-5 py-3.5">
+                        <div className="font-medium text-slate-900">{u.name}</div>
+                        <div className="text-xs text-slate-500">
+                          {u.email} · {u.roleTitle}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <select
+                          disabled={isFounder}
+                          value={u.roleId}
+                          onChange={(e) => {
+                            const nextRoleId = e.target.value as RoleId;
+                            onUpdateUser({
+                              ...u,
+                              roleId: nextRoleId,
+                              level: nextRoleId === 'bu_head' ? 2 : 3,
+                            });
+                            onLogAction('Changed user role', `${u.name} → ${nextRoleId}`);
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 disabled:bg-slate-50 disabled:text-slate-400"
+                        >
+                          {roles.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.title}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <select
+                          disabled={isFounder}
+                          value={u.businessId}
+                          onChange={(e) => {
+                            onUpdateUser({ ...u, businessId: e.target.value });
+                            onLogAction(
+                              'Reassigned startup',
+                              `${u.name} → ${e.target.value}`
+                            );
+                          }}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 disabled:bg-slate-50 disabled:text-slate-400"
+                        >
+                          {businesses.map((b) => (
+                            <option key={b.id} value={b.id}>
+                              {b.shortName}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            u.status === 'Active'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {u.status}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-right">
+                        {!isFounder && (
+                          <button
+                            onClick={() => {
+                              const nextStatus =
+                                u.status === 'Active' ? 'Suspended' : 'Active';
+                              onUpdateUser({ ...u, status: nextStatus });
+                              onLogAction(
+                                `User ${nextStatus.toLowerCase()}`,
+                                u.name
+                              );
+                            }}
+                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                          >
+                            {u.status === 'Active' ? 'Suspend' : 'Reactivate'}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ROLES & RBAC MATRIX */}
+      {tab === 'rbac' && (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-900">
+            Changes made here take effect immediately. Test any role using the{' '}
+            <strong>&ldquo;View as&rdquo;</strong> switcher in the top bar.
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-2xs">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <tr>
+                  <th className="px-5 py-3">Module / Capability</th>
+                  <th className="px-4 py-3 text-center">Founder (Locked)</th>
+                  {editableRoles.map((r) => (
+                    <th key={r.id} className="px-4 py-3 text-center">
+                      {r.title.split(' (')[0]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {governableModules.map((mod) => (
+                  <tr key={mod.id} className="hover:bg-slate-50/60">
+                    <td className="px-5 py-2.5 font-medium text-slate-800">{mod.label}</td>
+                    <td className="px-4 py-2.5 text-center">
+                      <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-slate-900 text-white">
+                        <Check className="h-3 w-3" />
+                      </span>
+                    </td>
+                    {editableRoles.map((r) => {
+                      const enabled = r.allowedModules.includes(mod.id);
+                      return (
+                        <td key={r.id} className="px-4 py-2.5 text-center">
+                          <button
+                            onClick={() => onToggleRoleModule(r.id, mod.id)}
+                            className={`inline-flex h-5 w-5 items-center justify-center rounded border transition ${
+                              enabled
+                                ? 'border-indigo-600 bg-indigo-600 text-white'
+                                : 'border-slate-300 bg-white text-transparent hover:border-slate-400'
+                            }`}
+                          >
+                            <Check className="h-3 w-3" />
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+
+                {/* Financial & Delegation Flags */}
+                <tr className="bg-slate-50/80 font-semibold text-slate-700">
+                  <td className="px-5 py-2.5">View P&amp;L &amp; Payments (Financials)</td>
+                  <td className="px-4 py-2.5 text-center">Always</td>
+                  {editableRoles.map((r) => (
+                    <td key={r.id} className="px-4 py-2.5 text-center">
+                      <button
+                        onClick={() => onToggleRoleFlag(r.id, 'canViewFinancials')}
+                        className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                          r.canViewFinancials
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-rose-100 text-rose-700'
+                        }`}
+                      >
+                        {r.canViewFinancials ? 'Allowed' : 'Masked'}
+                      </button>
+                    </td>
+                  ))}
+                </tr>
+
+                <tr className="bg-slate-50/80 font-semibold text-slate-700">
+                  <td className="px-5 py-2.5">Delegate Tasks to Team</td>
+                  <td className="px-4 py-2.5 text-center">Always</td>
+                  {editableRoles.map((r) => (
+                    <td key={r.id} className="px-4 py-2.5 text-center">
+                      <button
+                        onClick={() => onToggleRoleFlag(r.id, 'canDelegateTasks')}
+                        className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                          r.canDelegateTasks
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {r.canDelegateTasks ? 'Yes' : 'No'}
+                      </button>
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB 4: SYSTEM & AUDIT LOG */}
+      {tab === 'system' && (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+            <h3 className="text-sm font-semibold text-slate-900">
+              Global Workspace Configuration
+            </h3>
+            <div className="mt-4 space-y-4 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Reporting Base Currency
+                </label>
+                <select
+                  value={currency}
+                  onChange={(e) => {
+                    setCurrency(e.target.value);
+                    onLogAction('Updated base currency', e.target.value);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800"
+                >
+                  <option>USD ($)</option>
+                  <option>INR (₹)</option>
+                  <option>EUR (€)</option>
+                  <option>GBP (£)</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Fiscal Year Start Month
+                </label>
+                <select
+                  value={fiscalStart}
+                  onChange={(e) => {
+                    setFiscalStart(e.target.value);
+                    onLogAction('Updated fiscal year start', e.target.value);
+                  }}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-slate-800"
+                >
+                  <option>January</option>
+                  <option>April</option>
+                  <option>July</option>
+                </select>
+              </div>
+              <label className="flex items-center justify-between rounded-lg border border-slate-200 p-3">
+                <div>
+                  <div className="font-medium text-slate-800">
+                    Auto-Consolidate Group P&amp;L
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Roll up all active startups into Portfolio Executive Overview
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={autoConsolidate}
+                  onChange={(e) => setAutoConsolidate(e.target.checked)}
+                  className="h-4 w-4 accent-slate-900"
+                />
+              </label>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
+            <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5">
+              <History className="h-4 w-4 text-slate-400" />
+              <h3 className="text-sm font-semibold text-slate-900">Admin Audit Trail</h3>
+            </div>
+            <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
+              {auditLogs.map((log) => (
+                <div key={log.id} className="px-5 py-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-slate-900">{log.action}</span>
+                    <span className="text-[11px] text-slate-400">{log.timestamp}</span>
+                  </div>
+                  <div className="mt-0.5 text-slate-500">
+                    {log.target} · by {log.actor}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STARTUP ADD/EDIT MODAL */}
+      {startupModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-slate-900">
+                {editingStartup ? `Configure ${editingStartup.name}` : 'Add New Startup'}
+              </h2>
+              <button
+                onClick={() => setStartupModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveStartup} className="mt-4 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    Company Name
+                  </label>
+                  <input
+                    required
+                    value={sName}
+                    onChange={(e) => setSName(e.target.value)}
+                    placeholder="e.g., NovaBio Labs"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Short Name</label>
+                  <input
+                    value={sShort}
+                    onChange={(e) => setSShort(e.target.value)}
+                    placeholder="e.g., NovaBio"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Sector</label>
+                  <select
+                    value={sSector}
+                    onChange={(e) => setSSector(e.target.value as BusinessSector)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    <option value="FMCG">FMCG</option>
+                    <option value="B2B SaaS">B2B SaaS</option>
+                    <option value="DevTools">DevTools</option>
+                    <option value="D2C">D2C</option>
+                    <option value="Services">Services</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Status</label>
+                  <select
+                    value={sStatus}
+                    onChange={(e) =>
+                      setSStatus(e.target.value as 'Active' | 'Incubating' | 'Paused')
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Incubating">Incubating</option>
+                    <option value="Paused">Paused</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Badge Color</label>
+                  <select
+                    value={sColor}
+                    onChange={(e) => setSColor(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    {Object.entries(COLOR_PRESETS).map(([k, v]) => (
+                      <option key={k} value={k}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Tagline</label>
+                <input
+                  value={sTagline}
+                  onChange={(e) => setSTagline(e.target.value)}
+                  placeholder="Brief description of what this startup builds"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    Leads Context Label
+                  </label>
+                  <input
+                    value={sLeadCtx}
+                    onChange={(e) => setSLeadCtx(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    Product Context Label
+                  </label>
+                  <input
+                    value={sProdCtx}
+                    onChange={(e) => setSProdCtx(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setStartupModalOpen(false)}
+                  className="rounded-lg border border-slate-200 px-3.5 py-2 font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-800"
+                >
+                  {editingStartup ? 'Save Changes' : 'Create Startup'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* INVITE USER MODAL */}
+      {userModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-slate-900">Invite & Provision User</h2>
+              <button
+                onClick={() => setUserModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveUser} className="mt-4 space-y-3.5 text-xs">
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Full Name</label>
+                <input
+                  required
+                  value={uName}
+                  onChange={(e) => setUName(e.target.value)}
+                  placeholder="e.g., Neha Kulkarni"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Work Email</label>
+                <input
+                  required
+                  type="email"
+                  value={uEmail}
+                  onChange={(e) => setUEmail(e.target.value)}
+                  placeholder="neha@company.com"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Role</label>
+                  <select
+                    value={uRoleId}
+                    onChange={(e) => setURoleId(e.target.value as RoleId)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    {roles
+                      .filter((r) => r.id !== 'founder')
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.title}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">
+                    Assigned Startup
+                  </label>
+                  <select
+                    value={uBizId}
+                    onChange={(e) => setUBizId(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    {operatingCompanies.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.shortName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Job Title</label>
+                  <input
+                    value={uRoleTitle}
+                    onChange={(e) => setURoleTitle(e.target.value)}
+                    placeholder="e.g., Retail Sales Lead"
+                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Reports To</label>
+                  <select
+                    value={uReportsTo}
+                    onChange={(e) => setUReportsTo(e.target.value)}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                  >
+                    {team.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setUserModalOpen(false)}
+                  className="rounded-lg border border-slate-200 px-3.5 py-2 font-medium text-slate-600 hover:bg-slate-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-800"
+                >
+                  Provision User
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
