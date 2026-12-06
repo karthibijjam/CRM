@@ -72,7 +72,7 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
   const [category, setCategory] = useState('');
   const [stage, setStage] = useState<ProductResearchStage>('Discovery');
   const [owner, setOwner] = useState('');
-  const [assignedTo, setAssignedTo] = useState('');
+  const [assignees, setAssignees] = useState<string[]>([]);
   const [summary, setSummary] = useState('');
   const [workLog, setWorkLog] = useState('');
   const [savedToast, setSavedToast] = useState(false);
@@ -92,7 +92,16 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
     setCategory(product.category);
     setStage(product.stage);
     setOwner(product.owner);
-    setAssignedTo(product.assignedTo ?? '');
+    setAssignees(
+      product.assignees && product.assignees.length > 0
+        ? product.assignees
+        : product.assignedTo
+        ? product.assignedTo
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : []
+    );
     setSummary(product.summary);
     setWorkLog(product.workLog);
   }, [product]);
@@ -133,6 +142,14 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
     return u.businessId === product.businessId;
   });
 
+  const toggleProductAssignee = (memberName: string) => {
+    setAssignees((prev) =>
+      prev.includes(memberName)
+        ? prev.filter((n) => n !== memberName)
+        : [...prev, memberName]
+    );
+  };
+
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
     onUpdateResearchProduct({
@@ -142,7 +159,8 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
       category: category.trim() || 'New Product',
       stage,
       owner,
-      assignedTo: assignedTo || undefined,
+      assignedTo: assignees.length > 0 ? assignees.join(', ') : undefined,
+      assignees,
       summary,
       workLog,
     });
@@ -337,6 +355,9 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
                   onChange={(e) => setOwner(e.target.value)}
                   className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
                 >
+                  {owner && !eligibleMembers.some((m) => m.name === owner) && (
+                    <option value={owner}>{owner} (Current Lead)</option>
+                  )}
                   {eligibleMembers.map((m) => (
                     <option key={m.id} value={m.name}>
                       {m.name} ({m.roleTitle})
@@ -345,21 +366,31 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
                 </select>
               </div>
               <div>
-                <label className="mb-1 block font-medium text-slate-700">
-                  Assigned To
+                <label className="mb-1.5 block font-medium text-slate-700">
+                  Assigned Team Members ({assignees.length} selected)
                 </label>
-                <select
-                  value={assignedTo}
-                  onChange={(e) => setAssignedTo(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                >
-                  <option value="">Unassigned</option>
-                  {eligibleMembers.map((m) => (
-                    <option key={m.id} value={m.name}>
-                      {m.name} ({m.roleTitle})
-                    </option>
-                  ))}
-                </select>
+                <div className="max-h-40 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-2.5">
+                  {eligibleMembers.map((m) => {
+                    const checked = assignees.includes(m.name);
+                    return (
+                      <label
+                        key={m.id}
+                        className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1 hover:bg-white"
+                      >
+                        <span className="flex items-center gap-2 text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleProductAssignee(m.name)}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                          />
+                          <span className="font-medium">{m.name}</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400">{m.roleTitle}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>

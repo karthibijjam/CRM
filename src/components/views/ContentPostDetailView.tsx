@@ -58,7 +58,7 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
   const [postDate, setPostDate] = useState('');
   const [stage, setStage] = useState<ContentStage>('Drafting');
   const [owner, setOwner] = useState('');
-  const [assignedTo, setAssignedTo] = useState('');
+  const [assignees, setAssignees] = useState<string[]>([]);
   const [draftBody, setDraftBody] = useState('');
   const [briefNotes, setBriefNotes] = useState('');
   const [assetUrl, setAssetUrl] = useState('');
@@ -78,7 +78,16 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
     setPostDate(post.postDate);
     setStage(post.stage);
     setOwner(post.owner);
-    setAssignedTo(post.assignedTo ?? '');
+    setAssignees(
+      post.assignees && post.assignees.length > 0
+        ? post.assignees
+        : post.assignedTo
+        ? post.assignedTo
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : []
+    );
     setDraftBody(post.draftBody ?? '');
     setBriefNotes(post.briefNotes ?? '');
     setAssetUrl(post.assetUrl ?? '');
@@ -124,7 +133,8 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
       postDate,
       stage,
       owner,
-      assignedTo: assignedTo || undefined,
+      assignedTo: assignees.length > 0 ? assignees.join(', ') : undefined,
+      assignees,
       draftBody,
       briefNotes,
       assetUrl: assetUrl.trim() || undefined,
@@ -287,39 +297,61 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
                 </select>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">
-                    Owner (Creator)
-                  </label>
-                  <select
-                    value={owner}
-                    onChange={(e) => setOwner(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    {team.map((m) => (
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Owner (Creator)
+                </label>
+                <select
+                  value={owner}
+                  onChange={(e) => setOwner(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                >
+                  {owner &&
+                    !team.some((m) => m.status !== 'Suspended' && m.name === owner) && (
+                      <option value={owner}>{owner} (Inactive)</option>
+                    )}
+                  {team
+                    .filter((m) => m.status !== 'Suspended')
+                    .map((m) => (
                       <option key={m.id} value={m.name}>
                         {m.name}
                       </option>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">
-                    Assigned To
-                  </label>
-                  <select
-                    value={assignedTo}
-                    onChange={(e) => setAssignedTo(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    <option value="">Unassigned</option>
-                    {team.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-700">
+                  Assigned To ({assignees.length} selected)
+                </label>
+                <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-2.5">
+                  {team
+                    .filter((m) => m.status !== 'Suspended')
+                    .map((m) => {
+                      const checked = assignees.includes(m.name);
+                      return (
+                        <label
+                          key={m.id}
+                          className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1 hover:bg-white"
+                        >
+                          <span className="flex items-center gap-2 text-slate-800">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setAssignees((prev) =>
+                                  prev.includes(m.name)
+                                    ? prev.filter((n) => n !== m.name)
+                                    : [...prev, m.name]
+                                )
+                              }
+                              className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                            />
+                            <span className="font-medium">{m.name}</span>
+                          </span>
+                          <span className="text-[10px] text-slate-400">{m.roleTitle}</span>
+                        </label>
+                      );
+                    })}
                 </div>
               </div>
 

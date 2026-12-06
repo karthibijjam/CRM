@@ -277,6 +277,7 @@ export async function fetchInitialCrmData(): Promise<{
             stage: c.stage,
             owner: c.owner,
             assignedTo: c.assigned_to ?? undefined,
+            assignees: Array.isArray(c.assignees) ? c.assignees : undefined,
             draftBody: c.draft_body ?? undefined,
             briefNotes: c.brief_notes ?? undefined,
             assetUrl: c.asset_url ?? undefined,
@@ -309,6 +310,7 @@ export async function fetchInitialCrmData(): Promise<{
             stage: rp.stage,
             owner: rp.owner,
             assignedTo: rp.assigned_to ?? undefined,
+            assignees: Array.isArray(rp.assignees) ? rp.assignees : undefined,
             summary: rp.summary,
             workLog: rp.work_log,
           }))
@@ -597,6 +599,7 @@ export async function syncProductResearchItem(
       stage: p.stage,
       owner: p.owner,
       assigned_to: p.assignedTo ?? null,
+      assignees: p.assignees ?? [],
       summary: p.summary,
       work_log: p.workLog,
     });
@@ -733,6 +736,7 @@ export async function syncContentItem(c: ContentItem): Promise<SyncResult> {
       stage: c.stage,
       owner: c.owner,
       assigned_to: c.assignedTo ?? null,
+      assignees: c.assignees ?? [],
       draft_body: c.draftBody ?? null,
       brief_notes: c.briefNotes ?? null,
       asset_url: c.assetUrl ?? null,

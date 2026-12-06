@@ -191,6 +191,7 @@ export function App() {
   const hasFullPortfolioAccess =
     !currentUser ||
     currentUser.roleId === 'founder' ||
+    currentUser.roleId === 'co_founder' ||
     currentUser.businessIds?.includes('all') ||
     (currentUser.businessId === 'all' &&
       (!currentUser.businessIds || currentUser.businessIds.length === 0));
@@ -220,6 +221,34 @@ export function App() {
       ? 'admin'
       : (urlModuleSlug && SLUG_TO_MODULE[urlModuleSlug]) || 'my_day';
 
+  const activeRole = roles.find((r) => r.id === activeRoleId) ?? roles[0];
+  const isEffectiveAdmin =
+    activeRole.id === 'founder' || activeRole.id === 'co_founder';
+
+  // Keep currentUser in sync with live team_members from Supabase (handles suspend/delete/role/startup updates)
+  useEffect(() => {
+    if (!currentUser || team.length === 0) return;
+    const fresh = team.find((u) => u.id === currentUser.id);
+    if (!fresh || fresh.status === 'Suspended') {
+      setCurrentUser(null);
+      localStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    const changed =
+      fresh.name !== currentUser.name ||
+      fresh.roleId !== currentUser.roleId ||
+      fresh.roleTitle !== currentUser.roleTitle ||
+      fresh.businessId !== currentUser.businessId ||
+      JSON.stringify(fresh.businessIds ?? []) !== JSON.stringify(currentUser.businessIds ?? []);
+    if (changed) {
+      setCurrentUser(fresh);
+      localStorage.setItem(SESSION_KEY, JSON.stringify(fresh));
+      if (fresh.roleId !== currentUser.roleId) {
+        setActiveRoleId(fresh.roleId);
+      }
+    }
+  }, [team, currentUser]);
+
   useEffect(() => {
     if (!currentUser) return;
     if (urlBizId && !accessibleBusinesses.some((b) => b.id === urlBizId)) {
@@ -229,16 +258,43 @@ export function App() {
       return;
     }
     if (isAdminRoute && !isAdminUser) {
-      navigate(getModulePath(activeBusinessId, 'overview'), { replace: true });
+      navigate(getModulePath(activeBusinessId, 'my_day'), { replace: true });
+      return;
+    }
+    const isDetailRoute = pathParts[0] === 'b' && pathParts.length === 4;
+    const fallbackMod = activeRole.allowedModules.includes('my_day')
+      ? 'my_day'
+      : activeRole.allowedModules[0] ?? 'my_day';
+
+    if (isDetailRoute) {
+      const detailSection = pathParts[2];
+      const allowedDetail =
+        (detailSection === 'tasks' &&
+          (activeRole.allowedModules.includes('my_day') ||
+            activeRole.allowedModules.includes('product_research'))) ||
+        (detailSection === 'product-research' &&
+          activeRole.allowedModules.includes('product_research')) ||
+        (detailSection === 'content-planning' &&
+          (activeRole.allowedModules.includes('content_planning') ||
+            activeRole.allowedModules.includes('marketing_calendar')));
+      if (!allowedDetail) {
+        navigate(getModulePath(activeBusinessId, fallbackMod), { replace: true });
+        return;
+      }
+    } else if (!isAdminRoute && urlModuleSlug && !activeRole.allowedModules.includes(activeModule)) {
+      navigate(getModulePath(activeBusinessId, fallbackMod), { replace: true });
       return;
     }
     if (urlBizId && accessibleBusinesses.some((b) => b.id === urlBizId)) {
       setLastBusinessId(urlBizId);
     }
   }, [
+    location.pathname,
     urlBizId,
+    urlModuleSlug,
     isAdminRoute,
     isAdminUser,
+    activeRole,
     accessibleBusinesses,
     currentUser,
     activeBusinessId,
@@ -250,7 +306,6 @@ export function App() {
     accessibleBusinesses.find((b) => b.id === activeBusinessId) ??
     accessibleBusinesses[0] ??
     businesses[0];
-  const activeRole = roles.find((r) => r.id === activeRoleId) ?? roles[0];
 
   // Global Cmd+K shortcut
   useEffect(() => {
@@ -456,12 +511,32 @@ export function App() {
       tasks.find((t) => t.id === updated.taskId) ??
       researchTasks.find((t) => t.id === updated.taskId);
     const biz = parentTask?.businessId ?? activeBusiness.id;
-    pushNotification({
-      recipientName: 'All',
-      title: updated.completed ? 'Subtask Completed' : 'Subtask Reopened',
-      message: updated.title,
-      linkPath: `/b/${biz}/tasks/${updated.taskId}`,
-    });
+    const parentAssignees = parentTask
+      ? 'assignees' in parentTask
+        ? parentTask.assignees
+        : undefined
+      : undefined;
+    const parentFallback = parentTask
+      ? 'assignee' in parentTask
+        ? parentTask.assignee
+        : parentTask.assignedTo
+      : '';
+    const parentCreator = parentTask?.createdBy;
+    const recipients = Array.from(
+      new Set([
+        'All',
+        ...getAssigneeList(parentAssignees, parentFallback),
+        ...(parentCreator ? [parentCreator] : []),
+      ])
+    );
+    for (const recipientName of recipients) {
+      pushNotification({
+        recipientName,
+        title: updated.completed ? 'Subtask Completed' : 'Subtask Reopened',
+        message: updated.title,
+        linkPath: `/b/${biz}/tasks/${updated.taskId}`,
+      });
+    }
   };
 
   const handleAddComment = async (comment: TaskComment) => {
@@ -478,21 +553,25 @@ export function App() {
     const notifTitle =
       comment.kind === 'Issue' ? `Issue Reported: ${parentTitle}` : `Work Update: ${parentTitle}`;
     const linkPath = `/b/${biz}/tasks/${comment.taskId}`;
-    if (comment.kind === 'Issue') {
+    const creator = parentStd?.createdBy ?? parentRes?.createdBy;
+    const assignees = getAssigneeList(
+      parentStd?.assignees ?? parentRes?.assignees,
+      parentStd?.assignee ?? parentRes?.assignedTo ?? ''
+    );
+    const recipients = Array.from(
+      new Set([
+        ...(comment.kind === 'Issue' ? ['All'] : []),
+        ...assignees,
+        ...(creator ? [creator] : []),
+      ])
+    );
+    for (const recipientName of recipients.length > 0 ? recipients : ['All']) {
       pushNotification({
-        recipientName: 'All',
+        recipientName,
         title: notifTitle,
         message: comment.body,
         linkPath,
       });
-    } else {
-      notifyAssignees(
-        parentStd?.assignees ?? parentRes?.assignees,
-        parentStd?.assignee ?? parentRes?.assignedTo ?? '',
-        notifTitle,
-        comment.body,
-        linkPath
-      );
     }
   };
 
@@ -656,6 +735,18 @@ export function App() {
     setContentItems((prev) => [item, ...prev]);
     reportIfError(`content "${item.title}"`, await syncContentItem(item));
     void handleLogAction('Scheduled content', `${item.title} (${item.postDate})`);
+    const assigned = getAssigneeList(item.assignees, item.assignedTo);
+    const recipients = Array.from(
+      new Set([...assigned, item.reviewer].filter((n): n is string => Boolean(n)))
+    );
+    for (const recipientName of recipients) {
+      pushNotification({
+        recipientName,
+        title: 'Content Assigned',
+        message: `${item.title} (${item.channel} · ${item.postDate})`,
+        linkPath: `/b/${item.businessId}/content-planning/${item.id}`,
+      });
+    }
   };
 
   const handleUpdateContent = async (updated: ContentItem) => {
@@ -664,6 +755,37 @@ export function App() {
     );
     reportIfError(`content "${updated.title}"`, await syncContentItem(updated));
     void handleLogAction('Updated content', `${updated.title} (${updated.stage})`);
+    const assigned = getAssigneeList(updated.assignees, updated.assignedTo);
+    const recipients = Array.from(
+      new Set([...assigned, updated.reviewer].filter((n): n is string => Boolean(n)))
+    );
+    for (const recipientName of recipients) {
+      pushNotification({
+        recipientName,
+        title: 'Content Updated',
+        message: `${updated.title} → ${updated.stage} (${updated.postDate})`,
+        linkPath: `/b/${updated.businessId}/content-planning/${updated.id}`,
+      });
+    }
+  };
+
+  const notifyResearchProductMembers = (
+    item: ProductResearchItem,
+    title: string,
+    message: string
+  ) => {
+    const assigned = getAssigneeList(item.assignees, item.assignedTo);
+    const recipients = Array.from(
+      new Set([...assigned, item.owner].filter((n) => Boolean(n)))
+    );
+    for (const recipientName of recipients) {
+      pushNotification({
+        recipientName,
+        title,
+        message,
+        linkPath: `/b/${item.businessId}/product-research/${item.id}`,
+      });
+    }
   };
 
   const handleAddResearchProduct = async (item: ProductResearchItem) => {
@@ -673,6 +795,11 @@ export function App() {
       await syncProductResearchItem(item)
     );
     void handleLogAction('Added research product', `${item.name} (${item.stage})`);
+    notifyResearchProductMembers(
+      item,
+      'Assigned to Product Research',
+      `${item.name} (${item.stage})`
+    );
   };
 
   const handleUpdateResearchProduct = async (updated: ProductResearchItem) => {
@@ -684,6 +811,11 @@ export function App() {
       await syncProductResearchItem(updated)
     );
     void handleLogAction('Updated research product', `${updated.name} (${updated.stage})`);
+    notifyResearchProductMembers(
+      updated,
+      'Product Research Updated',
+      `${updated.name} (${updated.stage})`
+    );
   };
 
   const handleAddResearchTask = async (task: ProductResearchTask) => {
@@ -724,16 +856,22 @@ export function App() {
   const scopedTasks = hasFullPortfolioAccess
     ? tasks
     : tasks.filter((t) => allowedBizIds.has(t.businessId));
+  const scopedResearchProducts = hasFullPortfolioAccess
+    ? researchProducts
+    : researchProducts.filter((p) => allowedBizIds.has(p.businessId));
+  const scopedResearchTasks = hasFullPortfolioAccess
+    ? researchTasks
+    : researchTasks.filter((t) => allowedBizIds.has(t.businessId));
 
-  // Strictly restrict task visibility: non-admin employees only see tasks assigned to them or created by them
-  const visibleTasks = isAdminUser
+  // Strictly restrict task visibility: non-admin employees (or simulated non-admin role) only see tasks assigned to them or created by them
+  const visibleTasks = isEffectiveAdmin
     ? scopedTasks
     : scopedTasks.filter((t) =>
         isTaskVisibleToUser(t.assignees, t.assignee, t.createdBy, currentUser.name)
       );
-  const visibleResearchTasks = isAdminUser
-    ? researchTasks
-    : researchTasks.filter((t) =>
+  const visibleResearchTasks = isEffectiveAdmin
+    ? scopedResearchTasks
+    : scopedResearchTasks.filter((t) =>
         isTaskVisibleToUser(t.assignees, t.assignedTo, t.createdBy, currentUser.name)
       );
   const scopedLeads = hasFullPortfolioAccess
@@ -773,6 +911,9 @@ export function App() {
             currentUser={currentUser}
             dailyCheckins={dailyCheckins}
             tasks={visibleTasks}
+            researchProducts={scopedResearchProducts}
+            researchTasks={visibleResearchTasks}
+            contentItems={scopedContent}
             onCheckIn={handleCheckIn}
             onCheckOut={handleCheckOut}
             onToggleTask={handleToggleTask}
@@ -783,10 +924,11 @@ export function App() {
         return (
           <ProductResearchView
             activeBusiness={activeBusiness}
-            businesses={businesses}
+            businesses={accessibleBusinesses}
+            roles={roles}
             team={team}
             currentUserName={currentUser.name}
-            researchProducts={researchProducts}
+            researchProducts={scopedResearchProducts}
             researchTasks={visibleResearchTasks}
             onAddResearchProduct={handleAddResearchProduct}
           />
@@ -875,7 +1017,7 @@ export function App() {
   const myNotifications = notifications.filter(
     (n) =>
       n.recipientName === currentUser.name ||
-      (isAdminUser && n.recipientName === 'All')
+      (isEffectiveAdmin && n.recipientName === 'All')
   );
 
   const handleClickNotification = async (notif: AppNotification) => {
@@ -956,7 +1098,7 @@ export function App() {
                   path="/b/:businessId/tasks/:taskId"
                   element={
                     <TaskDetailView
-                      businesses={businesses}
+                      businesses={accessibleBusinesses}
                       team={team}
                       currentUserName={currentUser.name}
                       tasks={visibleTasks}
@@ -975,11 +1117,11 @@ export function App() {
                   path="/b/:businessId/product-research/:productId"
                   element={
                     <ProductResearchDetailView
-                      businesses={businesses}
+                      businesses={accessibleBusinesses}
                       roles={roles}
                       team={team}
                       currentUserName={currentUser.name}
-                      researchProducts={researchProducts}
+                      researchProducts={scopedResearchProducts}
                       researchTasks={visibleResearchTasks}
                       onUpdateResearchProduct={handleUpdateResearchProduct}
                       onAddResearchTask={handleAddResearchTask}
@@ -991,9 +1133,9 @@ export function App() {
                   path="/b/:businessId/content-planning/:postId"
                   element={
                     <ContentPostDetailView
-                      businesses={businesses}
+                      businesses={accessibleBusinesses}
                       team={team}
-                      contentItems={contentItems}
+                      contentItems={scopedContent}
                       onUpdateContent={handleUpdateContent}
                     />
                   }

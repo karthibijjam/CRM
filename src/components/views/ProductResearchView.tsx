@@ -7,6 +7,7 @@ import {
   ProductResearchItem,
   ProductResearchStage,
   ProductResearchTask,
+  RoleDefinition,
   TeamNode,
 } from '../../types/crm';
 import { BusinessAvatar } from '../BusinessAvatar';
@@ -30,6 +31,7 @@ const STAGE_BADGE: Record<ProductResearchStage, string> = {
 interface ProductResearchViewProps {
   activeBusiness: BusinessUnit;
   businesses: BusinessUnit[];
+  roles: RoleDefinition[];
   team: TeamNode[];
   currentUserName?: string;
   researchProducts: ProductResearchItem[];
@@ -40,6 +42,7 @@ interface ProductResearchViewProps {
 export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
   activeBusiness,
   businesses,
+  roles,
   team,
   currentUserName,
   researchProducts,
@@ -61,7 +64,7 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
   const [pCategory, setPCategory] = useState('New Product');
   const [pStage, setPStage] = useState<ProductResearchStage>('Discovery');
   const [pOwner, setPOwner] = useState(currentUserName ?? team[0]?.name ?? '');
-  const [pAssignedTo, setPAssignedTo] = useState('');
+  const [pAssignees, setPAssignees] = useState<string[]>([]);
   const [pSummary, setPSummary] = useState('');
 
   const scoped = researchProducts.filter(
@@ -71,17 +74,47 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
     (p) => stageFilter === 'All' || p.stage === stageFilter
   );
 
+  const getEligibleMembersForBiz = (targetBizId: Exclude<BusinessId, 'all'>) =>
+    team.filter((u) => {
+      if (u.status === 'Suspended') return false;
+      const roleObj = roles.find((r) => r.id === u.roleId);
+      if (!roleObj?.allowedModules.includes('product_research')) return false;
+      if (u.roleId === 'founder' || u.roleId === 'co_founder' || u.businessId === 'all' || u.businessIds?.includes('all')) {
+        return true;
+      }
+      if (u.businessIds && u.businessIds.length > 0) {
+        return u.businessIds.includes(targetBizId);
+      }
+      return u.businessId === targetBizId;
+    });
+
+  const eligibleMembers = getEligibleMembersForBiz(pBizId);
+
   const openModal = () => {
+    const initialBizId =
+      activeBusiness.id === 'all' ? operatingCompanies[0]?.id ?? 'all' : activeBusiness.id;
+    const initialEligible = getEligibleMembersForBiz(initialBizId);
+    const defaultLead =
+      initialEligible.find((m) => m.name === currentUserName)?.name ??
+      initialEligible[0]?.name ??
+      currentUserName ??
+      '';
     setPName('');
-    setPBizId(
-      activeBusiness.id === 'all' ? operatingCompanies[0]?.id ?? 'all' : activeBusiness.id
-    );
+    setPBizId(initialBizId);
     setPCategory('New Product');
     setPStage('Discovery');
-    setPOwner(currentUserName ?? team[0]?.name ?? '');
-    setPAssignedTo(team[0]?.name ?? '');
+    setPOwner(defaultLead);
+    setPAssignees([]);
     setPSummary('');
     setModalOpen(true);
+  };
+
+  const togglePAssignee = (memberName: string) => {
+    setPAssignees((prev) =>
+      prev.includes(memberName)
+        ? prev.filter((n) => n !== memberName)
+        : [...prev, memberName]
+    );
   };
 
   const handleSave = (e: React.FormEvent) => {
@@ -94,7 +127,8 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
       category: pCategory.trim() || 'New Product',
       stage: pStage,
       owner: pOwner || 'Founder',
-      assignedTo: pAssignedTo || undefined,
+      assignedTo: pAssignees.length > 0 ? pAssignees.join(', ') : undefined,
+      assignees: pAssignees,
       summary: pSummary.trim(),
       workLog: '',
     };
@@ -199,7 +233,7 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
               <div
                 key={product.id}
                 onClick={() =>
-                  navigate(`/b/${activeBusiness.id}/product-research/${product.id}`)
+                  navigate(`/b/${product.businessId}/product-research/${product.id}`)
                 }
                 className="flex cursor-pointer flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 shadow-2xs transition hover:border-slate-300 hover:shadow-sm"
               >
@@ -233,7 +267,10 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
                       {openTasks}/{pTasks.length} tasks
                     </div>
                     <div className="text-[11px] text-slate-400">
-                      Assigned: {product.assignedTo || 'Unassigned'}
+                      Assigned:{' '}
+                      {product.assignees && product.assignees.length > 0
+                        ? product.assignees.join(', ')
+                        : product.assignedTo || 'Unassigned'}
                     </div>
                   </div>
                   <span className="inline-flex items-center gap-1 font-medium text-indigo-600">
@@ -284,7 +321,16 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
                   </label>
                   <select
                     value={pBizId}
-                    onChange={(e) => setPBizId(e.target.value)}
+                    onChange={(e) => {
+                      const nextBizId = e.target.value;
+                      setPBizId(nextBizId);
+                      const nextEligible = getEligibleMembersForBiz(nextBizId);
+                      const eligibleNames = new Set(nextEligible.map((m) => m.name));
+                      setPAssignees((prev) => prev.filter((name) => eligibleNames.has(name)));
+                      if (!eligibleNames.has(pOwner)) {
+                        setPOwner(nextEligible[0]?.name ?? '');
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
                   >
                     {operatingCompanies.length === 0 && (
@@ -320,7 +366,10 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
                     onChange={(e) => setPOwner(e.target.value)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
                   >
-                    {team.map((m) => (
+                    {pOwner && !eligibleMembers.some((m) => m.name === pOwner) && (
+                      <option value={pOwner}>{pOwner}</option>
+                    )}
+                    {eligibleMembers.map((m) => (
                       <option key={m.id} value={m.name}>
                         {m.name}
                       </option>
@@ -329,17 +378,18 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
                 </div>
                 <div>
                   <label className="mb-1 block font-medium text-slate-700">
-                    Assigned To
+                    Research Stage
                   </label>
                   <select
-                    value={pAssignedTo}
-                    onChange={(e) => setPAssignedTo(e.target.value)}
+                    value={pStage}
+                    onChange={(e) =>
+                      setPStage(e.target.value as ProductResearchStage)
+                    }
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
                   >
-                    <option value="">Unassigned</option>
-                    {team.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name}
+                    {RESEARCH_STAGES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
                       </option>
                     ))}
                   </select>
@@ -347,22 +397,31 @@ export const ProductResearchView: React.FC<ProductResearchViewProps> = ({
               </div>
 
               <div>
-                <label className="mb-1 block font-medium text-slate-700">
-                  Research Stage
+                <label className="mb-1.5 block font-medium text-slate-700">
+                  Assigned Team Members ({pAssignees.length} selected)
                 </label>
-                <select
-                  value={pStage}
-                  onChange={(e) =>
-                    setPStage(e.target.value as ProductResearchStage)
-                  }
-                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                >
-                  {RESEARCH_STAGES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
+                <div className="max-h-36 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-2.5">
+                  {eligibleMembers.map((m) => {
+                    const checked = pAssignees.includes(m.name);
+                    return (
+                      <label
+                        key={m.id}
+                        className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1 hover:bg-white"
+                      >
+                        <span className="flex items-center gap-2 text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => togglePAssignee(m.name)}
+                            className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                          />
+                          <span className="font-medium">{m.name}</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400">{m.roleTitle}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>

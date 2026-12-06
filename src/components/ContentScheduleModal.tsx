@@ -63,7 +63,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
   const [fDate, setFDate] = useState(getTodayDateStr);
   const [fStage, setFStage] = useState<ContentStage>('Drafting');
   const [fOwner, setFOwner] = useState(currentUserName ?? '');
-  const [fAssignedTo, setFAssignedTo] = useState('');
+  const [fAssignees, setFAssignees] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -78,7 +78,16 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       setFDate(editingItem.postDate);
       setFStage(editingItem.stage);
       setFOwner(editingItem.owner);
-      setFAssignedTo(editingItem.assignedTo ?? '');
+      setFAssignees(
+        editingItem.assignees && editingItem.assignees.length > 0
+          ? editingItem.assignees
+          : editingItem.assignedTo
+          ? editingItem.assignedTo
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+          : []
+      );
     } else {
       setFTitle('');
       setFSerialNo('');
@@ -92,12 +101,22 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       setFDate(prefillDate ?? getTodayDateStr());
       setFStage('Drafting');
       setFOwner(currentUserName ?? team[0]?.name ?? '');
-      setFAssignedTo(team[0]?.name ?? '');
+      setFAssignees([]);
     }
     // Only initialize when modal opens or editingItem changes so background syncs don't reset inputs
   }, [open, editingItem]);
 
   if (!open) return null;
+
+  const activeTeam = team.filter((m) => m.status !== 'Suspended');
+
+  const toggleFAssignee = (memberName: string) => {
+    setFAssignees((prev) =>
+      prev.includes(memberName)
+        ? prev.filter((n) => n !== memberName)
+        : [...prev, memberName]
+    );
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,7 +124,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
     const parsedSerial = fSerialNo.trim() ? Number(fSerialNo.trim()) : undefined;
     const item: ContentItem = {
       ...(editingItem ?? {}),
-      id: editingItem ? editingItem.id : `c-${Date.now()}`,
+      id: editingItem ? editingItem.id : `c-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       serialNo:
         parsedSerial !== undefined && !Number.isNaN(parsedSerial)
           ? parsedSerial
@@ -117,7 +136,8 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       postDate: fDate,
       stage: fStage,
       owner: fOwner,
-      assignedTo: fAssignedTo || undefined,
+      assignedTo: fAssignees.length > 0 ? fAssignees.join(', ') : undefined,
+      assignees: fAssignees,
     };
     onSave(item, Boolean(editingItem));
     onClose();
@@ -236,7 +256,10 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
                 onChange={(e) => setFOwner(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
               >
-                {team.map((m) => (
+                {fOwner && !activeTeam.some((m) => m.name === fOwner) && (
+                  <option value={fOwner}>{fOwner} (Inactive)</option>
+                )}
+                {activeTeam.map((m) => (
                   <option key={m.id} value={m.name}>
                     {m.name}
                   </option>
@@ -244,18 +267,15 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-medium text-slate-700">
-                Assigned To
-              </label>
+              <label className="mb-1 block font-medium text-slate-700">Stage</label>
               <select
-                value={fAssignedTo}
-                onChange={(e) => setFAssignedTo(e.target.value)}
+                value={fStage}
+                onChange={(e) => setFStage(e.target.value as ContentStage)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
               >
-                <option value="">Unassigned</option>
-                {team.map((m) => (
-                  <option key={m.id} value={m.name}>
-                    {m.name}
+                {CONTENT_STAGES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
                   </option>
                 ))}
               </select>
@@ -263,18 +283,31 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
           </div>
 
           <div>
-            <label className="mb-1 block font-medium text-slate-700">Stage</label>
-            <select
-              value={fStage}
-              onChange={(e) => setFStage(e.target.value as ContentStage)}
-              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-            >
-              {CONTENT_STAGES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+            <label className="mb-1.5 block font-medium text-slate-700">
+              Assigned To ({fAssignees.length} selected)
+            </label>
+            <div className="max-h-32 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/50 p-2.5">
+              {activeTeam.map((m) => {
+                const checked = fAssignees.includes(m.name);
+                return (
+                  <label
+                    key={m.id}
+                    className="flex cursor-pointer items-center justify-between rounded-md px-2 py-1 hover:bg-white"
+                  >
+                    <span className="flex items-center gap-2 text-slate-800">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleFAssignee(m.name)}
+                        className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                      />
+                      <span className="font-medium">{m.name}</span>
+                    </span>
+                    <span className="text-[10px] text-slate-400">{m.roleTitle}</span>
+                  </label>
+                );
+              })}
+            </div>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

@@ -260,7 +260,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
                       {activeRole.canViewFinancials ? `${biz.grossMarginPct}%` : '•••'}
                     </td>
                     <td className="px-4 py-3.5 text-right text-slate-700 tabular-nums">
-                      {biz.activeLeads}
+                      {leads.filter((l) => l.businessId === biz.id).length}
                     </td>
                     <td className="px-4 py-3.5 text-right text-slate-700 tabular-nums">
                       {biz.headcount}

@@ -28,6 +28,8 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
   const [priority, setPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
   const [dueTime, setDueTime] = useState('03:00 PM');
 
+  const activeTeam = team.filter((m) => m.status !== 'Suspended');
+
   useEffect(() => {
     if (!open) return;
     setTitle('');
@@ -36,7 +38,7 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
         ? operatingCompanies[0]?.id ?? 'all'
         : defaultBusinessId
     );
-    setSelectedAssignees(team[0]?.name ? [team[0].name] : [currentUserName]);
+    setSelectedAssignees(activeTeam[0]?.name ? [activeTeam[0].name] : [currentUserName]);
     setPriority('P1');
     setDueTime('03:00 PM');
   }, [open, defaultBusinessId]);
@@ -54,9 +56,9 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
     if (!title.trim()) return;
     const finalAssignees =
       selectedAssignees.length > 0 ? selectedAssignees : [currentUserName];
-    const primaryMember = team.find((m) => m.name === finalAssignees[0]);
+    const primaryMember = activeTeam.find((m) => m.name === finalAssignees[0]);
     onCreate({
-      id: `t-${Date.now()}`,
+      id: `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: title.trim(),
       businessId,
       module: 'my_day',
@@ -138,7 +140,7 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
               Assign To (Select 1 or more people)
             </label>
             <div className="max-h-32 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
-              {team.map((m) => (
+              {activeTeam.map((m) => (
                 <label
                   key={m.id}
                   className="flex cursor-pointer items-center justify-between text-xs text-slate-700"

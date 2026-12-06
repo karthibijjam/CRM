@@ -36,6 +36,9 @@ interface TaskDetailViewProps {
   onAddComment: (comment: TaskComment) => void;
 }
 
+const makeId = (prefix: string) =>
+  `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
 const formatMinutes = (mins: number) => {
   if (!mins || mins <= 0) return '0m';
   const h = Math.floor(mins / 60);
@@ -77,15 +80,49 @@ export const TaskDetailView: React.FC<TaskDetailViewProps> = ({
   const [commentBody, setCommentBody] = useState('');
   const [logMins, setLogMins] = useState('');
 
-  // Simple live timer
-  const [timerRunning, setTimerRunning] = useState(false);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  // Persisted live timer per taskId
+  const timerStorageKey = taskId ? `strata_task_timer_${taskId}` : '';
+  const [timerStartedAt, setTimerStartedAt] = useState<number | null>(() => {
+    if (!timerStorageKey) return null;
+    try {
+      const raw = localStorage.getItem(timerStorageKey);
+      if (!raw) return null;
+      const parsed = Number(raw);
+      return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    } catch {
+      return null;
+    }
+  });
+  const timerRunning = timerStartedAt !== null;
+  const [elapsedSec, setElapsedSec] = useState(() =>
+    timerStartedAt ? Math.max(0, Math.floor((Date.now() - timerStartedAt) / 1000)) : 0
+  );
 
   useEffect(() => {
-    if (!timerRunning) return;
-    const id = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    if (!timerStorageKey) {
+      setTimerStartedAt(null);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(timerStorageKey);
+      const parsed = raw ? Number(raw) : NaN;
+      setTimerStartedAt(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
+    } catch {
+      setTimerStartedAt(null);
+    }
+  }, [timerStorageKey]);
+
+  useEffect(() => {
+    if (!timerStartedAt) {
+      setElapsedSec(0);
+      return;
+    }
+    setElapsedSec(Math.max(0, Math.floor((Date.now() - timerStartedAt) / 1000)));
+    const id = setInterval(() => {
+      setElapsedSec(Math.max(0, Math.floor((Date.now() - timerStartedAt) / 1000)));
+    }, 1000);
     return () => clearInterval(id);
-  }, [timerRunning]);
+  }, [timerStartedAt]);
 
   if (!activeTask) {
     return (
@@ -144,13 +181,28 @@ export const TaskDetailView: React.FC<TaskDetailViewProps> = ({
     }
   };
 
+  const handleStartTimer = () => {
+    const now = Date.now();
+    setTimerStartedAt(now);
+    if (timerStorageKey) {
+      localStorage.setItem(timerStorageKey, String(now));
+    }
+  };
+
   const handleStopTimer = () => {
-    setTimerRunning(false);
-    const addedMins = Math.max(1, Math.round(elapsedSec / 60));
+    const finalSec = timerStartedAt
+      ? Math.max(0, Math.floor((Date.now() - timerStartedAt) / 1000))
+      : elapsedSec;
+    setTimerStartedAt(null);
+    if (timerStorageKey) {
+      localStorage.removeItem(timerStorageKey);
+    }
     setElapsedSec(0);
+    if (finalSec < 10) return;
+    const addedMins = Math.max(1, Math.round(finalSec / 60));
     updateMeta({ loggedMinutes: totalLoggedMins + addedMins });
     onAddComment({
-      id: `tc-${Date.now()}`,
+      id: makeId('tc'),
       taskId: activeTask.id,
       author: currentUserName,
       kind: 'Update',
@@ -164,7 +216,7 @@ export const TaskDetailView: React.FC<TaskDetailViewProps> = ({
     e.preventDefault();
     if (!subTitle.trim()) return;
     onAddSubtask({
-      id: `sub-${Date.now()}`,
+      id: makeId('sub'),
       taskId: activeTask.id,
       title: subTitle.trim(),
       completed: false,
@@ -178,7 +230,7 @@ export const TaskDetailView: React.FC<TaskDetailViewProps> = ({
     if (!commentBody.trim()) return;
     const mins = Math.max(0, Number(logMins) || 0);
     onAddComment({
-      id: `tc-${Date.now()}`,
+      id: makeId('tc'),
       taskId: activeTask.id,
       author: currentUserName,
       kind: commentKind,
@@ -272,7 +324,7 @@ export const TaskDetailView: React.FC<TaskDetailViewProps> = ({
             {!timerRunning ? (
               <button
                 type="button"
-                onClick={() => setTimerRunning(true)}
+                onClick={handleStartTimer}
                 className="ml-2 inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
               >
                 <Play className="h-3 w-3" /> Start

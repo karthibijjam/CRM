@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle2, Clock, ExternalLink, Lock, Plus, ShieldCheck, X } from 'lucide-react';
+import { Calendar, CheckCircle2, Clock, ExternalLink, FlaskConical, Lock, Plus, ShieldCheck, X } from 'lucide-react';
 import {
   BusinessId,
   BusinessUnit,
+  ContentItem,
   DailyCheckIn,
   LeadItem,
   PaymentRecord,
+  ProductResearchItem,
+  ProductResearchTask,
   RoleDefinition,
   TaskItem,
   TeamNode,
@@ -37,6 +40,9 @@ export const MyDayView: React.FC<{
   currentUser: TeamNode;
   dailyCheckins: DailyCheckIn[];
   tasks: TaskItem[];
+  researchProducts: ProductResearchItem[];
+  researchTasks: ProductResearchTask[];
+  contentItems: ContentItem[];
   onCheckIn: (dayFocus: string) => void;
   onCheckOut: (checkin: DailyCheckIn) => void;
   onToggleTask: (id: string) => void;
@@ -48,6 +54,9 @@ export const MyDayView: React.FC<{
   currentUser,
   dailyCheckins,
   tasks,
+  researchProducts,
+  researchTasks,
+  contentItems,
   onCheckIn,
   onCheckOut,
   onToggleTask,
@@ -62,10 +71,51 @@ export const MyDayView: React.FC<{
   );
   const teamTodayCheckins = dailyCheckins.filter((c) => c.workDate === todayStr);
 
-  const scoped =
+  const scoped = (
     activeBusiness.id === 'all'
       ? tasks
-      : tasks.filter((t) => t.businessId === activeBusiness.id);
+      : tasks.filter((t) => t.businessId === activeBusiness.id)
+  )
+    .slice()
+    .sort((a, b) => Number(a.status === 'Done') - Number(b.status === 'Done'));
+  const openCount = scoped.filter((t) => t.status !== 'Done').length;
+  const doneCount = scoped.length - openCount;
+
+  const isNameInList = (list: string[] | undefined, str: string | undefined, target: string) => {
+    if (list && list.includes(target)) return true;
+    return (str ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .includes(target);
+  };
+
+  const myResearchProducts = researchProducts.filter(
+    (p) =>
+      (activeBusiness.id === 'all' || p.businessId === activeBusiness.id) &&
+      (p.owner === currentUser.name || isNameInList(p.assignees, p.assignedTo, currentUser.name))
+  );
+
+  const myResearchTasks = researchTasks.filter(
+    (t) =>
+      (activeBusiness.id === 'all' || t.businessId === activeBusiness.id) &&
+      (t.createdBy === currentUser.name ||
+        isNameInList(t.assignees, t.assignedTo, currentUser.name))
+  );
+
+  const myContentItems = contentItems
+    .filter(
+      (c) =>
+        (activeBusiness.id === 'all' || c.businessId === activeBusiness.id) &&
+        (isNameInList(c.assignees, c.assignedTo, currentUser.name) ||
+          c.owner === currentUser.name ||
+          c.reviewer === currentUser.name)
+    )
+    .sort((a, b) => {
+      const aToday = a.postDate === todayStr || a.reviewDate === todayStr ? 0 : 1;
+      const bToday = b.postDate === todayStr || b.reviewDate === todayStr ? 0 : 1;
+      if (aToday !== bToday) return aToday - bToday;
+      return a.postDate.localeCompare(b.postDate);
+    });
 
   return (
     <div className="space-y-5">
@@ -220,8 +270,13 @@ export const MyDayView: React.FC<{
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
-        <div className="border-b border-slate-200 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
-          Today&apos;s Queue ({scoped.length})
+        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
+          <span>Today&apos;s Queue ({openCount} open)</span>
+          {doneCount > 0 && (
+            <span className="text-[11px] font-medium normal-case text-emerald-600">
+              {doneCount} completed
+            </span>
+          )}
         </div>
         <div className="divide-y divide-slate-100">
           {scoped.map((task) => {
@@ -298,6 +353,159 @@ export const MyDayView: React.FC<{
           )}
         </div>
       </div>
+
+      {/* Product Research Assigned / Tagged to Current User */}
+      {(myResearchProducts.length > 0 || myResearchTasks.length > 0) && (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <FlaskConical className="h-3.5 w-3.5 text-indigo-600" />
+              Product Research Assigned ({myResearchProducts.length} products · {myResearchTasks.length} tasks)
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {myResearchProducts.map((p) => {
+              const biz = findBiz(businesses, p.businessId);
+              const assignedLabel =
+                p.assignees && p.assignees.length > 0
+                  ? p.assignees.join(', ')
+                  : p.assignedTo || 'Unassigned';
+              return (
+                <div
+                  key={`pr-${p.id}`}
+                  onClick={() => navigate(`/b/${p.businessId}/product-research/${p.id}`)}
+                  className="flex cursor-pointer flex-col justify-between gap-2 px-5 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700">
+                        Product Heading
+                      </span>
+                      <span className="text-sm font-semibold text-slate-900">{p.name}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${biz.badgeClass}`}>
+                        {biz.shortName}
+                      </span>
+                      <span>Lead: {p.owner}</span>
+                      <span>· Team: {assignedLabel}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
+                      {p.stage}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-slate-300" />
+                  </div>
+                </div>
+              );
+            })}
+            {myResearchTasks.map((rt) => {
+              const biz = findBiz(businesses, rt.businessId);
+              const parentProd = researchProducts.find((p) => p.id === rt.productId);
+              return (
+                <div
+                  key={`rt-${rt.id}`}
+                  onClick={() => navigate(`/b/${rt.businessId}/tasks/${rt.id}`)}
+                  className="flex cursor-pointer flex-col justify-between gap-2 px-5 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold text-sky-700">
+                        R&amp;D Task
+                      </span>
+                      <span
+                        className={`text-sm font-medium ${
+                          rt.status === 'Done' ? 'text-slate-400 line-through' : 'text-slate-900'
+                        }`}
+                      >
+                        {rt.title}
+                      </span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${biz.badgeClass}`}>
+                        {biz.shortName}
+                      </span>
+                      {parentProd && <span>Product: {parentProd.name}</span>}
+                      <span>Assignee: {rt.assignedTo}</span>
+                      {rt.dueDate && <span>· Due: {rt.dueDate}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                      {rt.status}
+                    </span>
+                    <span
+                      className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                        rt.priority === 'P0'
+                          ? 'bg-rose-50 text-rose-700'
+                          : rt.priority === 'P1'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {rt.priority}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-slate-300" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Content Planning Assigned to Current User */}
+      {myContentItems.length > 0 && (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
+          <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
+            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <Calendar className="h-3.5 w-3.5 text-emerald-600" />
+              Content Planning Assigned ({myContentItems.length})
+            </span>
+          </div>
+          <div className="divide-y divide-slate-100">
+            {myContentItems.map((c) => {
+              const biz = findBiz(businesses, c.businessId);
+              const isForToday = c.postDate === todayStr || c.reviewDate === todayStr;
+              return (
+                <div
+                  key={`cnt-${c.id}`}
+                  onClick={() => navigate(`/b/${c.businessId}/content-planning/${c.id}`)}
+                  className="flex cursor-pointer flex-col justify-between gap-2 px-5 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      {isForToday && (
+                        <span className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Today
+                        </span>
+                      )}
+                      <span className="text-sm font-medium text-slate-900">{c.title}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                      <span className={`rounded-full border px-2 py-0.5 text-[10px] font-medium ${biz.badgeClass}`}>
+                        {biz.shortName}
+                      </span>
+                      <span>
+                        {c.channel} · {c.format}
+                      </span>
+                      <span>· Post Date: {c.postDate}</span>
+                      {c.assignedTo && <span>· Assigned: {c.assignedTo}</span>}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                      {c.stage}
+                    </span>
+                    <ExternalLink className="h-3.5 w-3.5 text-slate-300" />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

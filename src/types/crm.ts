@@ -145,6 +145,7 @@ export interface ProductResearchItem {
   stage: ProductResearchStage;
   owner: string;
   assignedTo?: string;
+  assignees?: string[];
   summary: string;
   workLog: string;
 }
@@ -246,6 +247,7 @@ export interface ContentItem {
   stage: ContentStage;
   owner: string;
   assignedTo?: string;
+  assignees?: string[];
   draftBody?: string;
   briefNotes?: string;
   assetUrl?: string;
