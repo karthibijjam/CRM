@@ -103,6 +103,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [uRoleTitle, setURoleTitle] = useState('');
   const [uRoleId, setURoleId] = useState<RoleId>('bu_head');
   const [uBizId, setUBizId] = useState<BusinessId>('all');
+  const [uBizIds, setUBizIds] = useState<BusinessId[]>(['all']);
   const [uReportsTo, setUReportsTo] = useState<string>('');
 
   // System settings local state
@@ -110,14 +111,13 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [fiscalStart, setFiscalStart] = useState('April');
   const [autoConsolidate, setAutoConsolidate] = useState(true);
 
-  if (activeRole.id !== 'founder') {
+  if (activeRole.id !== 'founder' && activeRole.id !== 'co_founder') {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-20 text-center">
         <Lock className="mb-3 h-7 w-7 text-slate-300" />
-        <h2 className="text-base font-semibold text-slate-900">Founder Control Plane Only</h2>
+        <h2 className="text-base font-semibold text-slate-900">Admin Control Plane Only</h2>
         <p className="mt-1 max-w-md text-sm text-slate-500">
-          The Admin Control Panel is restricted to the Founder & Group CEO role. Switch back to
-          Founder in the top bar to manage startups, users, and RBAC policies.
+          The Admin Control Panel is restricted to Founder &amp; Co-Founder / Business Owner roles.
         </p>
       </div>
     );
@@ -216,7 +216,9 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setUPassword('');
     setURoleTitle('');
     setURoleId('bu_head');
-    setUBizId(operatingCompanies[0]?.id ?? 'all');
+    const defaultIds = operatingCompanies[0]?.id ? [operatingCompanies[0].id] : ['all'];
+    setUBizId(defaultIds[0]);
+    setUBizIds(defaultIds);
     setUReportsTo(team[0]?.id ?? '');
     setUserModalOpen(true);
   };
@@ -228,9 +230,30 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setUPassword('');
     setURoleTitle(u.roleTitle);
     setURoleId(u.roleId);
+    const existingIds =
+      u.businessIds && u.businessIds.length > 0 ? u.businessIds : [u.businessId];
     setUBizId(u.businessId);
+    setUBizIds(existingIds);
     setUReportsTo(u.reportsTo ?? team[0]?.id ?? '');
     setUserModalOpen(true);
+  };
+
+  const toggleUserBizAccess = (bizId: BusinessId) => {
+    if (bizId === 'all') {
+      setUBizIds(['all']);
+      setUBizId('all');
+      return;
+    }
+    setUBizIds((prev) => {
+      const withoutAll = prev.filter((id) => id !== 'all');
+      const exists = withoutAll.includes(bizId);
+      const next = exists
+        ? withoutAll.filter((id) => id !== bizId)
+        : [...withoutAll, bizId];
+      const finalIds = next.length === 0 ? ['all'] : next;
+      setUBizId(finalIds.includes('all') || finalIds.length > 1 ? 'all' : finalIds[0]);
+      return finalIds;
+    });
   };
 
   const handleSaveUser = (e: React.FormEvent) => {
@@ -238,7 +261,17 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     if (!uName.trim() || !uEmail.trim()) return;
     const roleObj = roles.find((r) => r.id === uRoleId);
     const level: 1 | 2 | 3 =
-      uRoleId === 'founder' ? 1 : uRoleId === 'bu_head' ? 2 : 3;
+      uRoleId === 'founder' || uRoleId === 'co_founder'
+        ? 1
+        : uRoleId === 'bu_head'
+        ? 2
+        : 3;
+
+    const effectiveBizIds = uBizIds.length > 0 ? uBizIds : [uBizId];
+    const primaryBizId =
+      effectiveBizIds.includes('all') || effectiveBizIds.length > 1
+        ? 'all'
+        : effectiveBizIds[0];
 
     if (editingUser) {
       const updatedUser: TeamNode = {
@@ -248,7 +281,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         ...(uPassword ? { password: uPassword } : {}),
         roleTitle: uRoleTitle.trim() || roleObj?.title || editingUser.roleTitle,
         roleId: uRoleId,
-        businessId: uBizId,
+        businessId: primaryBizId,
+        businessIds: effectiveBizIds,
         reportsTo: uReportsTo || null,
         level,
       };
@@ -262,7 +296,8 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         password: uPassword || 'welcome123',
         roleTitle: uRoleTitle.trim() || roleObj?.title || 'Team Member',
         roleId: uRoleId,
-        businessId: uBizId,
+        businessId: primaryBizId,
+        businessIds: effectiveBizIds,
         reportsTo: uReportsTo || team[0]?.id || null,
         level,
         activeTasks: 0,
@@ -373,7 +408,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           { id: 'startups', label: 'Startups & Companies', icon: Building2 },
           { id: 'users', label: 'Users & Access', icon: Users },
           { id: 'rbac', label: 'Roles & RBAC Matrix', icon: ShieldCheck },
-          { id: 'system', label: 'System & Audit Log', icon: Sliders },
+          { id: 'system', label: 'System & Audit Logs', icon: Sliders },
         ].map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
@@ -567,24 +602,22 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                         </select>
                       </td>
                       <td className="px-4 py-3.5">
-                        <select
-                          disabled={isFounder}
-                          value={u.businessId}
-                          onChange={(e) => {
-                            onUpdateUser({ ...u, businessId: e.target.value });
-                            onLogAction(
-                              'Reassigned startup',
-                              `${u.name} → ${e.target.value}`
+                        <div className="flex flex-wrap gap-1">
+                          {(u.businessIds && u.businessIds.length > 0
+                            ? u.businessIds
+                            : [u.businessId]
+                          ).map((bid) => {
+                            const b = businesses.find((item) => item.id === bid);
+                            return (
+                              <span
+                                key={bid}
+                                className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-medium text-slate-700"
+                              >
+                                {b ? b.shortName : bid}
+                              </span>
                             );
-                          }}
-                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 disabled:bg-slate-50 disabled:text-slate-400"
-                        >
-                          {businesses.map((b) => (
-                            <option key={b.id} value={b.id}>
-                              {b.shortName}
-                            </option>
-                          ))}
-                        </select>
+                          })}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5">
                         <span
@@ -803,7 +836,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
             <div className="flex items-center gap-2 border-b border-slate-200 px-5 py-3.5">
               <History className="h-4 w-4 text-slate-400" />
-              <h3 className="text-sm font-semibold text-slate-900">Admin Audit Trail</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Audit Logs</h3>
             </div>
             <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
               {auditLogs.map((log) => (
@@ -1075,57 +1108,71 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                     onChange={(e) => setURoleId(e.target.value as RoleId)}
                     className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
                   >
-                    {roles
-                      .filter((r) => r.id !== 'founder')
-                      .map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.title}
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">
-                    Assigned Startup
-                  </label>
-                  <select
-                    value={uBizId}
-                    onChange={(e) => setUBizId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    <option value="all">Group Portfolio (All)</option>
-                    {operatingCompanies.map((b) => (
-                      <option key={b.id} value={b.id}>
-                        {b.shortName}
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.title}
                       </option>
                     ))}
                   </select>
                 </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block font-medium text-slate-700">Job Title</label>
                   <input
                     value={uRoleTitle}
                     onChange={(e) => setURoleTitle(e.target.value)}
-                    placeholder="e.g., Retail Sales Lead"
+                    placeholder="e.g., Co-Founder / Ops Head"
                     className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">Reports To</label>
-                  <select
-                    value={uReportsTo}
-                    onChange={(e) => setUReportsTo(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    {team.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
-                    ))}
-                  </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-700">
+                  Startup / Business Access (Select one or multiple)
+                </label>
+                <div className="max-h-32 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
+                  <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-slate-800">
+                    <input
+                      type="checkbox"
+                      checked={uBizIds.includes('all')}
+                      onChange={() => toggleUserBizAccess('all')}
+                      className="h-3.5 w-3.5 accent-slate-900"
+                    />
+                    <span>All Businesses (Full Portfolio Access)</span>
+                  </label>
+                  {operatingCompanies.map((b) => (
+                    <label
+                      key={b.id}
+                      className="flex cursor-pointer items-center gap-2 text-xs text-slate-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={uBizIds.includes(b.id)}
+                        onChange={() => toggleUserBizAccess(b.id)}
+                        className="h-3.5 w-3.5 accent-slate-900"
+                      />
+                      <span>
+                        {b.name} ({b.sector})
+                      </span>
+                    </label>
+                  ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Reports To</label>
+                <select
+                  value={uReportsTo}
+                  onChange={(e) => setUReportsTo(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                >
+                  <option value="">None (Top Level)</option>
+                  {team.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

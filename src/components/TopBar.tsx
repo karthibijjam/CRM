@@ -24,7 +24,8 @@ export const TopBar: React.FC<TopBarProps> = ({
   onLogout,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
-  const isFounder = currentUser.roleId === 'founder';
+  const isAdminUser =
+    currentUser.roleId === 'founder' || currentUser.roleId === 'co_founder';
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-end border-b border-slate-200 bg-white px-5">
@@ -40,8 +41,8 @@ export const TopBar: React.FC<TopBarProps> = ({
           </kbd>
         </button>
 
-        {/* Multi-Level Role Simulator (Founder Only) */}
-        {isFounder && (
+        {/* Multi-Level Role Simulator (Founder / Co-Founder Only) */}
+        {isAdminUser && (
           <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs">
             <Shield className="h-3.5 w-3.5 text-indigo-600" />
             <span className="hidden text-slate-400 lg:inline">View as:</span>

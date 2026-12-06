@@ -8,7 +8,6 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   businesses: BusinessUnit[];
-  activeBusiness: BusinessUnit;
   activeRole: RoleDefinition;
   onSelectBusiness: (id: BusinessId) => void;
   onSelectModule: (id: ModuleId) => void;
@@ -18,7 +17,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   open,
   onClose,
   businesses,
-  activeBusiness,
   activeRole,
   onSelectBusiness,
   onSelectModule,
@@ -47,11 +45,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       activeRole.allowedModules.includes(m.id) &&
       (m.label.toLowerCase().includes(q) || m.shortDesc.toLowerCase().includes(q))
   );
-  const filteredBusinesses = activeRole.canSwitchAllBusinesses
-    ? businesses.filter(
-        (b) => b.name.toLowerCase().includes(q) || b.sector.toLowerCase().includes(q)
-      )
-    : [activeBusiness];
+  const filteredBusinesses = businesses.filter(
+    (b) =>
+      (activeRole.canSwitchAllBusinesses || b.id !== 'all') &&
+      (b.name.toLowerCase().includes(q) || b.sector.toLowerCase().includes(q))
+  );
 
   return (
     <div
@@ -106,7 +104,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
             );
           })}
 
-          {activeRole.canSwitchAllBusinesses && (
+          {filteredBusinesses.length > 1 && (
             <>
               <div className="mt-2 px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                 Switch Business Context

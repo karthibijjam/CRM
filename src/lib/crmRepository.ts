@@ -5,6 +5,8 @@ import {
   ContentItem,
   LeadItem,
   PaymentRecord,
+  ProductResearchItem,
+  ProductResearchTask,
   ProductVaultItem,
   RoleDefinition,
   TaskItem,
@@ -70,29 +72,50 @@ export async function fetchInitialCrmData(): Promise<{
   payments?: PaymentRecord[];
   contentItems?: ContentItem[];
   products?: ProductVaultItem[];
+  researchProducts?: ProductResearchItem[];
+  researchTasks?: ProductResearchTask[];
   auditLogs?: AuditLogEntry[];
 }> {
   try {
-    const [bRes, rRes, tRes, taskRes, leadRes, payRes, contentRes, prodRes, audRes] =
-      await Promise.all([
-        supabase.from('businesses').select('*'),
-        supabase.from('roles').select('*'),
-        supabase
-          .from('team_members')
-          .select(
-            'id, name, email, role_title, role_id, business_id, reports_to, level, active_tasks, status'
-          ),
-        supabase.from('tasks').select('*'),
-        supabase.from('leads').select('*'),
-        supabase.from('payments').select('*'),
-        supabase.from('content_items').select('*'),
-        supabase.from('product_vault').select('*'),
-        supabase
-          .from('audit_logs')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(30),
-      ]);
+    const [
+      bRes,
+      rRes,
+      tRes,
+      taskRes,
+      leadRes,
+      payRes,
+      contentRes,
+      prodRes,
+      resProdRes,
+      resTaskRes,
+      audRes,
+    ] = await Promise.all([
+      supabase.from('businesses').select('*'),
+      supabase.from('roles').select('*'),
+      supabase
+        .from('team_members')
+        .select(
+          'id, name, email, role_title, role_id, business_id, business_ids, reports_to, level, active_tasks, status'
+        ),
+      supabase.from('tasks').select('*'),
+      supabase.from('leads').select('*'),
+      supabase.from('payments').select('*'),
+      supabase.from('content_items').select('*'),
+      supabase.from('product_vault').select('*'),
+      supabase
+        .from('product_research_items')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('product_research_tasks')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('audit_logs')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200),
+    ]);
 
     if (bRes.error) {
       const code = bRes.error.code ?? '';
@@ -150,6 +173,7 @@ export async function fetchInitialCrmData(): Promise<{
             roleTitle: u.role_title,
             roleId: u.role_id,
             businessId: u.business_id,
+            businessIds: Array.isArray(u.business_ids) ? u.business_ids : undefined,
             reportsTo: u.reports_to,
             level: u.level,
             activeTasks: u.active_tasks,
@@ -234,6 +258,32 @@ export async function fetchInitialCrmData(): Promise<{
             specSummary: p.spec_summary,
           }))
         : undefined,
+      researchProducts: resProdRes.data
+        ? resProdRes.data.map((rp) => ({
+            id: rp.id,
+            name: rp.name,
+            businessId: rp.business_id,
+            category: rp.category,
+            stage: rp.stage,
+            owner: rp.owner,
+            assignedTo: rp.assigned_to ?? undefined,
+            summary: rp.summary,
+            workLog: rp.work_log,
+          }))
+        : undefined,
+      researchTasks: resTaskRes.data
+        ? resTaskRes.data.map((rt) => ({
+            id: rt.id,
+            productId: rt.product_id,
+            businessId: rt.business_id,
+            title: rt.title,
+            assignedTo: rt.assigned_to,
+            priority: rt.priority,
+            dueDate: rt.due_date ?? undefined,
+            status: rt.status,
+            notes: rt.notes ?? undefined,
+          }))
+        : undefined,
       auditLogs: audRes.data
         ? audRes.data.map((a) => ({
             id: a.id,
@@ -297,6 +347,7 @@ export async function syncTeamMember(u: TeamNode): Promise<SyncResult> {
       role_title: u.roleTitle,
       role_id: u.roleId,
       business_id: u.businessId,
+      business_ids: u.businessIds ?? [],
       reports_to: u.reportsTo,
       level: u.level,
       active_tasks: u.activeTasks,
@@ -418,6 +469,50 @@ export async function syncProductVaultItem(
       margin_pct: p.marginPct,
       status: p.status,
       spec_summary: p.specSummary,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncProductResearchItem(
+  p: ProductResearchItem
+): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('product_research_items').upsert({
+      id: p.id,
+      name: p.name,
+      business_id: p.businessId,
+      category: p.category,
+      stage: p.stage,
+      owner: p.owner,
+      assigned_to: p.assignedTo ?? null,
+      summary: p.summary,
+      work_log: p.workLog,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncProductResearchTask(
+  t: ProductResearchTask
+): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('product_research_tasks').upsert({
+      id: t.id,
+      product_id: t.productId,
+      business_id: t.businessId,
+      title: t.title,
+      assigned_to: t.assignedTo,
+      priority: t.priority,
+      due_date: t.dueDate || null,
+      status: t.status,
+      notes: t.notes ?? '',
     });
     return error ? { ok: false, error: error.message } : { ok: true };
   } finally {

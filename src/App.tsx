@@ -16,6 +16,8 @@ import {
   LeadItem,
   ModuleId,
   PaymentRecord,
+  ProductResearchItem,
+  ProductResearchTask,
   ProductVaultItem,
   RoleDefinition,
   RoleId,
@@ -37,9 +39,9 @@ import {
 } from './components/views/FinanceAndOpsViews';
 import {
   GtmStrategyView,
-  ProductResearchView,
   ProductVaultView,
 } from './components/views/StrategyAndProductViews';
+import { ProductResearchView } from './components/views/ProductResearchView';
 import {
   deleteTeamMember,
   fetchInitialCrmData,
@@ -50,12 +52,21 @@ import {
   syncContentItem,
   syncLead,
   syncPayment,
+  syncProductResearchItem,
+  syncProductResearchTask,
   syncProductVaultItem,
   syncRole,
   syncTask,
   syncTeamMember,
 } from './lib/crmRepository';
 import { ContentPlanningView } from './components/views/ContentPlanningView';
+import { AuditLogsView } from './components/views/AuditLogsView';
+
+const ProductResearchDetailView = lazy(() =>
+  import('./components/views/ProductResearchDetailView').then((m) => ({
+    default: m.ProductResearchDetailView,
+  }))
+);
 
 const ContentPostDetailView = lazy(() =>
   import('./components/views/ContentPostDetailView').then((m) => ({
@@ -110,6 +121,8 @@ export function App() {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [contentItems, setContentItems] = useState<ContentItem[]>([]);
   const [products, setProducts] = useState<ProductVaultItem[]>([]);
+  const [researchProducts, setResearchProducts] = useState<ProductResearchItem[]>([]);
+  const [researchTasks, setResearchTasks] = useState<ProductResearchTask[]>([]);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -130,6 +143,8 @@ export function App() {
         if (res.payments) setPayments(res.payments);
         if (res.contentItems) setContentItems(res.contentItems);
         if (res.products) setProducts(res.products);
+        if (res.researchProducts) setResearchProducts(res.researchProducts);
+        if (res.researchTasks) setResearchTasks(res.researchTasks);
         if (res.auditLogs) setAuditLogs(res.auditLogs);
       });
     };
@@ -148,50 +163,71 @@ export function App() {
   const urlBizId = pathParts[0] === 'b' ? pathParts[1] : undefined;
   const urlModuleSlug = pathParts[0] === 'b' ? pathParts[2] : undefined;
 
-  const isLockedToAssignedBiz =
-    Boolean(currentUser) &&
-    currentUser?.roleId !== 'founder' &&
-    currentUser?.businessId !== 'all';
+  const isAdminUser =
+    currentUser?.roleId === 'founder' || currentUser?.roleId === 'co_founder';
 
-  const activeBusinessId: BusinessId = isLockedToAssignedBiz
-    ? currentUser!.businessId
-    : urlBizId && businesses.some((b) => b.id === urlBizId)
-    ? urlBizId
-    : lastBusinessId;
+  const hasFullPortfolioAccess =
+    !currentUser ||
+    currentUser.roleId === 'founder' ||
+    currentUser.businessIds?.includes('all') ||
+    (currentUser.businessId === 'all' &&
+      (!currentUser.businessIds || currentUser.businessIds.length === 0));
+
+  const accessibleBusinesses: BusinessUnit[] = (() => {
+    if (hasFullPortfolioAccess) return businesses;
+    const assignedIds =
+      currentUser?.businessIds && currentUser.businessIds.length > 0
+        ? currentUser.businessIds
+        : currentUser?.businessId
+        ? [currentUser.businessId]
+        : [];
+    const matched = businesses.filter((b) => assignedIds.includes(b.id));
+    if (matched.length > 1) {
+      return [PORTFOLIO_ROOT, ...matched];
+    }
+    return matched.length > 0 ? matched : [PORTFOLIO_ROOT];
+  })();
+
+  const activeBusinessId: BusinessId =
+    urlBizId && accessibleBusinesses.some((b) => b.id === urlBizId)
+      ? urlBizId
+      : accessibleBusinesses[0]?.id ?? lastBusinessId;
 
   const activeModule: ModuleId =
-    isAdminRoute && currentUser?.roleId === 'founder'
+    isAdminRoute && isAdminUser
       ? 'admin'
       : (urlModuleSlug && SLUG_TO_MODULE[urlModuleSlug]) || 'overview';
 
   useEffect(() => {
     if (!currentUser) return;
-    if (isLockedToAssignedBiz && urlBizId && urlBizId !== currentUser.businessId) {
-      navigate(getModulePath(currentUser.businessId, activeModule), {
+    if (urlBizId && !accessibleBusinesses.some((b) => b.id === urlBizId)) {
+      navigate(getModulePath(accessibleBusinesses[0]?.id ?? 'all', activeModule), {
         replace: true,
       });
       return;
     }
-    if (isAdminRoute && currentUser.roleId !== 'founder') {
+    if (isAdminRoute && !isAdminUser) {
       navigate(getModulePath(activeBusinessId, 'overview'), { replace: true });
       return;
     }
-    if (urlBizId && businesses.some((b) => b.id === urlBizId)) {
+    if (urlBizId && accessibleBusinesses.some((b) => b.id === urlBizId)) {
       setLastBusinessId(urlBizId);
     }
   }, [
     urlBizId,
     isAdminRoute,
-    businesses,
+    isAdminUser,
+    accessibleBusinesses,
     currentUser,
-    isLockedToAssignedBiz,
     activeBusinessId,
     activeModule,
     navigate,
   ]);
 
   const activeBusiness =
-    businesses.find((b) => b.id === activeBusinessId) ?? businesses[0];
+    accessibleBusinesses.find((b) => b.id === activeBusinessId) ??
+    accessibleBusinesses[0] ??
+    businesses[0];
   const activeRole = roles.find((r) => r.id === activeRoleId) ?? roles[0];
 
   // Global Cmd+K shortcut
@@ -223,6 +259,18 @@ export function App() {
     setLastBusinessId(targetBiz);
     const roleObj = roles.find((r) => r.id === safeUser.roleId) ?? roles[0];
     navigate(getModulePath(targetBiz, roleObj.allowedModules[0] ?? 'overview'));
+    const entry: AuditLogEntry = {
+      id: `aud-${Date.now()}`,
+      timestamp: new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+      actor: safeUser.name,
+      action: 'Signed in',
+      target: safeUser.roleTitle,
+    };
+    setAuditLogs((prev) => [entry, ...prev]);
+    void syncAuditLog(entry);
   };
 
   const handleLogout = () => {
@@ -235,7 +283,7 @@ export function App() {
   }
 
   const handleSelectBusiness = (id: BusinessId) => {
-    if (isLockedToAssignedBiz && id !== currentUser.businessId) return;
+    if (!accessibleBusinesses.some((b) => b.id === id)) return;
     setLastBusinessId(id);
     const targetModule = activeModule === 'admin' ? 'overview' : activeModule;
     navigate(getModulePath(id, targetModule));
@@ -246,13 +294,13 @@ export function App() {
   };
 
   const handleSelectRole = (roleId: RoleId) => {
-    if (currentUser.roleId !== 'founder') return;
+    if (!isAdminUser) return;
     const nextRole = roles.find((r) => r.id === roleId) ?? roles[0];
     setActiveRoleId(roleId);
 
     let nextBiz = activeBusiness.id;
     if (!nextRole.canSwitchAllBusinesses && nextBiz === 'all') {
-      nextBiz = businesses.find((b) => b.id !== 'all')?.id ?? 'all';
+      nextBiz = accessibleBusinesses.find((b) => b.id !== 'all')?.id ?? 'all';
       setLastBusinessId(nextBiz);
     }
 
@@ -276,34 +324,43 @@ export function App() {
       })
     );
     if (targetTask) {
-      reportIfError('task status', await syncTask(targetTask));
+      const t: TaskItem = targetTask;
+      reportIfError('task status', await syncTask(t));
+      void handleLogAction('Updated task status', `${t.title} → ${t.status}`);
     }
   };
 
   const handleCreateTask = async (newTask: TaskItem) => {
     setTasks((prev) => [newTask, ...prev]);
     reportIfError(`task "${newTask.title}"`, await syncTask(newTask));
+    void handleLogAction('Assigned task', `${newTask.title} (→ ${newTask.assignee})`);
   };
 
   const handleAddLead = async (lead: LeadItem) => {
     setLeads((prev) => [lead, ...prev]);
     reportIfError(`lead "${lead.company}"`, await syncLead(lead));
+    void handleLogAction('Added lead', `${lead.company} (${lead.name})`);
   };
 
   const handleAddPayment = async (payment: PaymentRecord) => {
     setPayments((prev) => [payment, ...prev]);
     reportIfError(`payment "${payment.reference}"`, await syncPayment(payment));
+    void handleLogAction('Recorded payment', `${payment.reference} · ₹${payment.amount}`);
   };
 
   const handleAddProduct = async (product: ProductVaultItem) => {
     setProducts((prev) => [product, ...prev]);
     reportIfError(`product "${product.name}"`, await syncProductVaultItem(product));
+    void handleLogAction('Added vault product', `${product.name} (${product.skuOrCode})`);
   };
 
   const handleLogAction = async (action: string, target: string) => {
     const entry: AuditLogEntry = {
-      id: `aud-${Date.now()}`,
-      timestamp: 'Just now',
+      id: `aud-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      timestamp: new Date().toLocaleString('en-IN', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
       actor: currentUser.name,
       action,
       target,
@@ -379,6 +436,7 @@ export function App() {
   const handleAddContent = async (item: ContentItem) => {
     setContentItems((prev) => [item, ...prev]);
     reportIfError(`content "${item.title}"`, await syncContentItem(item));
+    void handleLogAction('Scheduled content', `${item.title} (${item.postDate})`);
   };
 
   const handleUpdateContent = async (updated: ContentItem) => {
@@ -386,19 +444,77 @@ export function App() {
       prev.map((c) => (c.id === updated.id ? updated : c))
     );
     reportIfError(`content "${updated.title}"`, await syncContentItem(updated));
+    void handleLogAction('Updated content', `${updated.title} (${updated.stage})`);
   };
+
+  const handleAddResearchProduct = async (item: ProductResearchItem) => {
+    setResearchProducts((prev) => [item, ...prev]);
+    reportIfError(
+      `research product "${item.name}"`,
+      await syncProductResearchItem(item)
+    );
+    void handleLogAction('Added research product', `${item.name} (${item.stage})`);
+  };
+
+  const handleUpdateResearchProduct = async (updated: ProductResearchItem) => {
+    setResearchProducts((prev) =>
+      prev.map((p) => (p.id === updated.id ? updated : p))
+    );
+    reportIfError(
+      `research product "${updated.name}"`,
+      await syncProductResearchItem(updated)
+    );
+    void handleLogAction('Updated research product', `${updated.name} (${updated.stage})`);
+  };
+
+  const handleAddResearchTask = async (task: ProductResearchTask) => {
+    setResearchTasks((prev) => [task, ...prev]);
+    reportIfError(
+      `research task "${task.title}"`,
+      await syncProductResearchTask(task)
+    );
+    void handleLogAction('Added research task', `${task.title} (→ ${task.assignedTo})`);
+  };
+
+  const handleUpdateResearchTask = async (updated: ProductResearchTask) => {
+    setResearchTasks((prev) =>
+      prev.map((t) => (t.id === updated.id ? updated : t))
+    );
+    reportIfError(
+      `research task "${updated.title}"`,
+      await syncProductResearchTask(updated)
+    );
+    void handleLogAction('Updated research task', `${updated.title} → ${updated.status}`);
+  };
+
+  const allowedBizIds = new Set(accessibleBusinesses.map((b) => b.id));
+  const scopedTasks = hasFullPortfolioAccess
+    ? tasks
+    : tasks.filter((t) => allowedBizIds.has(t.businessId));
+  const scopedLeads = hasFullPortfolioAccess
+    ? leads
+    : leads.filter((l) => allowedBizIds.has(l.businessId));
+  const scopedPayments = hasFullPortfolioAccess
+    ? payments
+    : payments.filter((p) => allowedBizIds.has(p.businessId));
+  const scopedContent = hasFullPortfolioAccess
+    ? contentItems
+    : contentItems.filter((c) => allowedBizIds.has(c.businessId));
+  const scopedProducts = hasFullPortfolioAccess
+    ? products
+    : products.filter((p) => allowedBizIds.has(p.businessId));
 
   const renderBusinessModule = () => {
     switch (activeModule) {
       case 'overview':
         return (
           <ExecutiveOverview
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
-            tasks={tasks}
-            leads={leads}
-            payments={payments}
+            tasks={scopedTasks}
+            leads={scopedLeads}
+            payments={scopedPayments}
             onSelectBusiness={handleSelectBusiness}
             onSelectModule={handleSelectModule}
           />
@@ -406,22 +522,32 @@ export function App() {
       case 'my_day':
         return (
           <MyDayView
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
-            tasks={tasks}
+            tasks={scopedTasks}
             onToggleTask={handleToggleTask}
             onOpenCreateTask={() => setTaskModalOpen(true)}
           />
         );
       case 'product_research':
-        return <ProductResearchView activeBusiness={activeBusiness} />;
+        return (
+          <ProductResearchView
+            activeBusiness={activeBusiness}
+            businesses={businesses}
+            team={team}
+            currentUserName={currentUser.name}
+            researchProducts={researchProducts}
+            researchTasks={researchTasks}
+            onAddResearchProduct={handleAddResearchProduct}
+          />
+        );
       case 'product_vault':
         return (
           <ProductVaultView
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
-            products={products}
+            products={scopedProducts}
             onAddProduct={handleAddProduct}
           />
         );
@@ -430,10 +556,10 @@ export function App() {
       case 'leads':
         return (
           <LeadsView
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             team={team}
-            leads={leads}
+            leads={scopedLeads}
             onAddLead={handleAddLead}
           />
         );
@@ -441,10 +567,10 @@ export function App() {
         return (
           <ContentPlanningView
             activeBusiness={activeBusiness}
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             team={team}
             currentUserName={currentUser.name}
-            contentItems={contentItems}
+            contentItems={scopedContent}
             onAddContent={handleAddContent}
             onUpdateContent={handleUpdateContent}
             onSelectModule={handleSelectModule}
@@ -454,10 +580,10 @@ export function App() {
         return (
           <MarketingCalendarView
             activeBusiness={activeBusiness}
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             team={team}
             currentUserName={currentUser.name}
-            contentItems={contentItems}
+            contentItems={scopedContent}
             onAddContent={handleAddContent}
             onUpdateContent={handleUpdateContent}
             onSelectModule={handleSelectModule}
@@ -466,17 +592,17 @@ export function App() {
       case 'payments':
         return (
           <PaymentsView
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
-            payments={payments}
+            payments={scopedPayments}
             onAddPayment={handleAddPayment}
           />
         );
       case 'pnl':
         return (
           <PnLView
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
           />
@@ -485,11 +611,13 @@ export function App() {
         return (
           <TeamHierarchyView
             activeBusiness={activeBusiness}
-            businesses={businesses}
+            businesses={accessibleBusinesses}
             roles={roles}
             team={team}
           />
         );
+      case 'audit_logs':
+        return <AuditLogsView auditLogs={auditLogs} activeRole={activeRole} />;
       default:
         return <Navigate to={`/b/${activeBusiness.id}/overview`} replace />;
     }
@@ -498,7 +626,7 @@ export function App() {
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900">
       <Sidebar
-        businesses={businesses}
+        businesses={accessibleBusinesses}
         activeBusiness={activeBusiness}
         onSelectBusiness={handleSelectBusiness}
         activeModule={activeModule}
@@ -547,6 +675,21 @@ export function App() {
                 />
                 <Route path="/b/:businessId" element={<Navigate to="overview" replace />} />
                 <Route
+                  path="/b/:businessId/product-research/:productId"
+                  element={
+                    <ProductResearchDetailView
+                      businesses={businesses}
+                      roles={roles}
+                      team={team}
+                      researchProducts={researchProducts}
+                      researchTasks={researchTasks}
+                      onUpdateResearchProduct={handleUpdateResearchProduct}
+                      onAddResearchTask={handleAddResearchTask}
+                      onUpdateResearchTask={handleUpdateResearchTask}
+                    />
+                  }
+                />
+                <Route
                   path="/b/:businessId/content-planning/:postId"
                   element={
                     <ContentPostDetailView
@@ -592,8 +735,7 @@ export function App() {
       <CommandPalette
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
-        businesses={businesses}
-        activeBusiness={activeBusiness}
+        businesses={accessibleBusinesses}
         activeRole={activeRole}
         onSelectBusiness={handleSelectBusiness}
         onSelectModule={handleSelectModule}
@@ -601,7 +743,7 @@ export function App() {
 
       <DelegateTaskModal
         open={taskModalOpen}
-        businesses={businesses}
+        businesses={accessibleBusinesses}
         team={team}
         defaultBusinessId={activeBusinessId}
         onClose={() => setTaskModalOpen(false)}

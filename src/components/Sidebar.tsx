@@ -37,8 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const selectableBusinesses = activeRole.canSwitchAllBusinesses
     ? businesses
-    : businesses.filter((b) => b.id === activeBusiness.id || b.id !== 'all');
-  const canSwitchStartup = activeRole.canSwitchAllBusinesses;
+    : businesses.filter((b) => b.id !== 'all');
+  const canSwitchStartup = selectableBusinesses.length > 1;
   const operatingCount = businesses.filter((b) => b.id !== 'all').length;
 
   return (

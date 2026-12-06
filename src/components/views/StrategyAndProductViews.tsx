@@ -1,52 +1,6 @@
 import React, { useState } from 'react';
-import { FlaskConical, Plus, Rocket, X } from 'lucide-react';
+import { Plus, Rocket, X } from 'lucide-react';
 import { BusinessId, BusinessUnit, ProductVaultItem } from '../../types/crm';
-
-export const ProductResearchView: React.FC<{ activeBusiness: BusinessUnit }> = ({
-  activeBusiness,
-}) => (
-  <div className="space-y-5">
-    <div>
-      <h1 className="text-xl font-semibold text-slate-900">Product Research &amp; Market Intel</h1>
-      <p className="text-sm text-slate-500">
-        R&amp;D hypotheses, competitor teardown &amp; consumer insights for {activeBusiness.shortName}
-      </p>
-    </div>
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-      {[
-        {
-          title: 'Competitor Benchmark & Pricing Matrix',
-          tag: `${activeBusiness.sector} Intel`,
-          desc: 'Side-by-side feature/formulation teardown, unit pricing & customer review sentiment.',
-        },
-        {
-          title: 'Customer Discovery & Pain-Point Synthesis',
-          tag: 'Qualitative R&D',
-          desc: 'Structured interview notes, NPS verbatims, and repeat-purchase drivers.',
-        },
-        {
-          title: 'Next-Gen Product Validation Pipeline',
-          tag: 'Stage-Gate',
-          desc: 'Concept scoring, margin viability, and pilot batch / beta readiness.',
-        },
-      ].map((card) => (
-        <div
-          key={card.title}
-          className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs"
-        >
-          <div className="flex items-center justify-between">
-            <FlaskConical className="h-4 w-4 text-indigo-600" />
-            <span className="rounded bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">
-              {card.tag}
-            </span>
-          </div>
-          <h3 className="mt-3 text-sm font-semibold text-slate-900">{card.title}</h3>
-          <p className="mt-1.5 text-xs leading-relaxed text-slate-500">{card.desc}</p>
-        </div>
-      ))}
-    </div>
-  </div>
-);
 
 export const ProductVaultView: React.FC<{
   businesses: BusinessUnit[];

@@ -10,6 +10,7 @@ import {
   CreditCard,
   TrendingUp,
   Network,
+  History,
   Settings,
   type LucideIcon,
 } from 'lucide-react';
@@ -107,6 +108,13 @@ export const NAV_ITEMS: NavItem[] = [
     group: 'Finance & Governance',
   },
   {
+    id: 'audit_logs',
+    label: 'Audit Logs',
+    shortDesc: 'Full activity history across all users & startups',
+    icon: History,
+    group: 'Finance & Governance',
+  },
+  {
     id: 'admin',
     label: 'Admin Control Panel',
     shortDesc: 'Manage startups, users, RBAC & settings',
@@ -135,6 +143,7 @@ export const MODULE_TO_SLUG: Record<ModuleId, string> = {
   payments: 'payments',
   pnl: 'pnl',
   team_hierarchy: 'team-hierarchy',
+  audit_logs: 'audit-logs',
   admin: 'admin',
 };
 

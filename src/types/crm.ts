@@ -2,7 +2,13 @@ export type BusinessId = string;
 
 export type BusinessSector = 'Portfolio' | 'FMCG' | 'B2B SaaS' | 'DevTools' | 'D2C' | 'Services';
 
-export type RoleId = 'founder' | 'bu_head' | 'growth_lead' | 'product_lead' | 'ops_rep';
+export type RoleId =
+  | 'founder'
+  | 'co_founder'
+  | 'bu_head'
+  | 'growth_lead'
+  | 'product_lead'
+  | 'ops_rep';
 
 export type ModuleId =
   | 'overview'
@@ -16,6 +22,7 @@ export type ModuleId =
   | 'payments'
   | 'pnl'
   | 'team_hierarchy'
+  | 'audit_logs'
   | 'admin';
 
 export interface BusinessUnit {
@@ -111,6 +118,43 @@ export interface ProductVaultItem {
   specSummary: string;
 }
 
+export type ProductResearchStage =
+  | 'Discovery'
+  | 'Formulation / Prototyping'
+  | 'Market Validation'
+  | 'Lab / Beta Testing'
+  | 'Ready for Vault';
+
+export type ProductResearchTaskStatus =
+  | 'To Do'
+  | 'In Progress'
+  | 'Blocked'
+  | 'Done';
+
+export interface ProductResearchItem {
+  id: string;
+  name: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  category: string;
+  stage: ProductResearchStage;
+  owner: string;
+  assignedTo?: string;
+  summary: string;
+  workLog: string;
+}
+
+export interface ProductResearchTask {
+  id: string;
+  productId: string;
+  businessId: Exclude<BusinessId, 'all'>;
+  title: string;
+  assignedTo: string;
+  priority: 'P0' | 'P1' | 'P2';
+  dueDate?: string;
+  status: ProductResearchTaskStatus;
+  notes?: string;
+}
+
 export interface TeamNode {
   id: string;
   name: string;
@@ -119,6 +163,7 @@ export interface TeamNode {
   roleTitle: string;
   roleId: RoleId;
   businessId: BusinessId;
+  businessIds?: BusinessId[];
   reportsTo: string | null;
   level: 1 | 2 | 3;
   activeTasks: number;
