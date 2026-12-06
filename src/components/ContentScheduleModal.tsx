@@ -32,6 +32,7 @@ interface ContentScheduleModalProps {
   activeBusiness: BusinessUnit;
   businesses: BusinessUnit[];
   team: TeamNode[];
+  currentUserName?: string;
   onClose: () => void;
   onSave: (item: ContentItem, isEdit: boolean) => void;
 }
@@ -48,18 +49,20 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
   activeBusiness,
   businesses,
   team,
+  currentUserName,
   onClose,
   onSave,
 }) => {
   const operatingCompanies = businesses.filter((b) => b.id !== 'all');
 
   const [fTitle, setFTitle] = useState('');
-  const [fBizId, setFBizId] = useState<Exclude<BusinessId, 'all'>>('aurelia');
+  const [fBizId, setFBizId] = useState<Exclude<BusinessId, 'all'>>('all');
   const [fChannel, setFChannel] = useState<ContentItem['channel']>('Instagram');
   const [fFormat, setFFormat] = useState('Reel / Short');
   const [fDate, setFDate] = useState(getTodayDateStr);
-  const [fStage, setFStage] = useState<ContentStage>('Scheduled');
-  const [fOwner, setFOwner] = useState('Riya Kapoor');
+  const [fStage, setFStage] = useState<ContentStage>('Drafting');
+  const [fOwner, setFOwner] = useState(currentUserName ?? '');
+  const [fAssignedTo, setFAssignedTo] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -71,20 +74,22 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       setFDate(editingItem.postDate);
       setFStage(editingItem.stage);
       setFOwner(editingItem.owner);
+      setFAssignedTo(editingItem.assignedTo ?? '');
     } else {
       setFTitle('');
       setFBizId(
         activeBusiness.id === 'all'
-          ? operatingCompanies[0]?.id ?? 'aurelia'
+          ? operatingCompanies[0]?.id ?? 'all'
           : activeBusiness.id
       );
       setFChannel('Instagram');
       setFFormat('Reel / Short');
       setFDate(prefillDate ?? getTodayDateStr());
-      setFStage('Scheduled');
-      setFOwner(team[0]?.name ?? 'Riya Kapoor');
+      setFStage('Drafting');
+      setFOwner(currentUserName ?? team[0]?.name ?? '');
+      setFAssignedTo(team[0]?.name ?? '');
     }
-  }, [open, editingItem, prefillDate, activeBusiness.id]);
+  }, [open, editingItem, prefillDate, activeBusiness.id, currentUserName]);
 
   if (!open) return null;
 
@@ -92,6 +97,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
     e.preventDefault();
     if (!fTitle.trim()) return;
     const item: ContentItem = {
+      ...(editingItem ?? {}),
       id: editingItem ? editingItem.id : `c-${Date.now()}`,
       title: fTitle.trim(),
       businessId: fBizId,
@@ -100,6 +106,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       postDate: fDate,
       stage: fStage,
       owner: fOwner,
+      assignedTo: fAssignedTo || undefined,
     };
     onSave(item, Boolean(editingItem));
     onClose();
@@ -141,6 +148,9 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
                 onChange={(e) => setFBizId(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
               >
+                {operatingCompanies.length === 0 && (
+                  <option value="all">Group Portfolio</option>
+                )}
                 {operatingCompanies.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.shortName}
@@ -192,21 +202,9 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block font-medium text-slate-700">Stage</label>
-              <select
-                value={fStage}
-                onChange={(e) => setFStage(e.target.value as ContentStage)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-              >
-                {CONTENT_STAGES.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block font-medium text-slate-700">Owner</label>
+              <label className="mb-1 block font-medium text-slate-700">
+                Owner (Created By)
+              </label>
               <select
                 value={fOwner}
                 onChange={(e) => setFOwner(e.target.value)}
@@ -219,6 +217,38 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
                 ))}
               </select>
             </div>
+            <div>
+              <label className="mb-1 block font-medium text-slate-700">
+                Assigned To
+              </label>
+              <select
+                value={fAssignedTo}
+                onChange={(e) => setFAssignedTo(e.target.value)}
+                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+              >
+                <option value="">Unassigned</option>
+                {team.map((m) => (
+                  <option key={m.id} value={m.name}>
+                    {m.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">Stage</label>
+            <select
+              value={fStage}
+              onChange={(e) => setFStage(e.target.value as ContentStage)}
+              className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+            >
+              {CONTENT_STAGES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="flex justify-end gap-2 pt-2">

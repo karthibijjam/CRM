@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   CalendarDays,
   ChevronLeft,
@@ -21,6 +22,7 @@ interface MarketingCalendarViewProps {
   activeBusiness: BusinessUnit;
   businesses: BusinessUnit[];
   team: TeamNode[];
+  currentUserName?: string;
   contentItems: ContentItem[];
   onAddContent: (item: ContentItem) => void;
   onUpdateContent: (item: ContentItem) => void;
@@ -56,11 +58,13 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
   activeBusiness,
   businesses,
   team,
+  currentUserName,
   contentItems,
   onAddContent,
   onUpdateContent,
   onSelectModule,
 }) => {
+  const navigate = useNavigate();
   const today = getLocalToday();
   const [calYear, setCalYear] = useState(today.year);
   const [calMonth, setCalMonth] = useState(today.month);
@@ -261,8 +265,7 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setEditingItem(item);
-                          setModalOpen(true);
+                          navigate(`/b/${activeBusiness.id}/content-planning/${item.id}`);
                         }}
                         className={`flex w-full items-center gap-1.5 rounded-md border px-1.5 py-1 text-left text-[11px] transition hover:brightness-95 ${biz.badgeClass}`}
                         title={`${item.title} (${item.channel} · ${item.stage})`}
@@ -290,6 +293,7 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
         activeBusiness={activeBusiness}
         businesses={businesses}
         team={team}
+        currentUserName={currentUserName}
         onClose={() => setModalOpen(false)}
         onSave={(item, isEdit) =>
           isEdit ? onUpdateContent(item) : onAddContent(item)

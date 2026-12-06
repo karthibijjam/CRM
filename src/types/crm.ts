@@ -136,6 +136,8 @@ export interface AuditLogEntry {
 
 export type ContentStage = 'Drafting' | 'In Review' | 'Approved' | 'Scheduled' | 'Published';
 
+export type ReviewStatus = 'Pending' | 'Changes Requested' | 'Approved';
+
 export interface ContentItem {
   id: string;
   title: string;
@@ -145,4 +147,12 @@ export interface ContentItem {
   postDate: string; // YYYY-MM-DD
   stage: ContentStage;
   owner: string;
+  assignedTo?: string;
+  draftBody?: string;
+  briefNotes?: string;
+  assetUrl?: string;
+  reviewDate?: string;
+  reviewer?: string;
+  reviewStatus?: ReviewStatus;
+  reviewNotes?: string;
 }

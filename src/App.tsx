@@ -52,6 +52,7 @@ import {
   syncTeamMember,
 } from './lib/crmRepository';
 import { ContentPlanningView } from './components/views/ContentPlanningView';
+import { ContentPostDetailView } from './components/views/ContentPostDetailView';
 import { MarketingCalendarView } from './components/views/MarketingCalendarView';
 import { AdminPanelView } from './components/views/AdminPanelView';
 
@@ -341,6 +342,7 @@ export function App() {
             activeBusiness={activeBusiness}
             businesses={businesses}
             team={team}
+            currentUserName={currentUser.name}
             contentItems={contentItems}
             onAddContent={(item) => {
               setContentItems((prev) => [item, ...prev]);
@@ -361,6 +363,7 @@ export function App() {
             activeBusiness={activeBusiness}
             businesses={businesses}
             team={team}
+            currentUserName={currentUser.name}
             contentItems={contentItems}
             onAddContent={(item) => {
               setContentItems((prev) => [item, ...prev]);
@@ -438,6 +441,22 @@ export function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/b/all/overview" replace />} />
               <Route path="/b/:businessId" element={<Navigate to="overview" replace />} />
+              <Route
+                path="/b/:businessId/content-planning/:postId"
+                element={
+                  <ContentPostDetailView
+                    businesses={businesses}
+                    team={team}
+                    contentItems={contentItems}
+                    onUpdateContent={(updated) => {
+                      setContentItems((prev) =>
+                        prev.map((c) => (c.id === updated.id ? updated : c))
+                      );
+                      void syncContentItem(updated);
+                    }}
+                  />
+                }
+              />
               <Route path="/b/:businessId/:moduleSlug" element={renderBusinessModule()} />
               <Route path="/admin" element={<Navigate to="/admin/startups" replace />} />
               <Route

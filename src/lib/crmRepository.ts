@@ -151,19 +151,26 @@ export async function fetchInitialCrmData(): Promise<{
               date: p.date,
             }))
           : undefined,
-      contentItems:
-        contentRes.data && contentRes.data.length > 0
-          ? contentRes.data.map((c) => ({
-              id: c.id,
-              title: c.title,
-              businessId: c.business_id,
-              channel: c.channel,
-              format: c.format,
-              postDate: c.post_date,
-              stage: c.stage,
-              owner: c.owner,
-            }))
-          : undefined,
+      contentItems: contentRes.data
+        ? contentRes.data.map((c) => ({
+            id: c.id,
+            title: c.title,
+            businessId: c.business_id,
+            channel: c.channel,
+            format: c.format,
+            postDate: c.post_date,
+            stage: c.stage,
+            owner: c.owner,
+            assignedTo: c.assigned_to ?? undefined,
+            draftBody: c.draft_body ?? undefined,
+            briefNotes: c.brief_notes ?? undefined,
+            assetUrl: c.asset_url ?? undefined,
+            reviewDate: c.review_date ?? undefined,
+            reviewer: c.reviewer ?? undefined,
+            reviewStatus: c.review_status ?? undefined,
+            reviewNotes: c.review_notes ?? undefined,
+          }))
+        : undefined,
       products: prodRes.data
         ? prodRes.data.map((p) => ({
             id: p.id,
@@ -269,7 +276,7 @@ export async function syncTask(t: TaskItem) {
 }
 
 export async function syncContentItem(c: ContentItem) {
-  await supabase.from('content_items').upsert({
+  const fullPayload = {
     id: c.id,
     title: c.title,
     business_id: c.businessId,
@@ -278,7 +285,31 @@ export async function syncContentItem(c: ContentItem) {
     post_date: c.postDate,
     stage: c.stage,
     owner: c.owner,
-  });
+    assigned_to: c.assignedTo ?? null,
+    draft_body: c.draftBody ?? null,
+    brief_notes: c.briefNotes ?? null,
+    asset_url: c.assetUrl ?? null,
+    review_date: c.reviewDate ?? null,
+    reviewer: c.reviewer ?? null,
+    review_status: c.reviewStatus ?? 'Pending',
+    review_notes: c.reviewNotes ?? null,
+  };
+
+  const { error } = await supabase.from('content_items').upsert(fullPayload);
+  if (error) {
+    console.error('Supabase syncContentItem error:', error.message);
+    // Fallback to base columns if extended columns migration hasn't been run yet
+    await supabase.from('content_items').upsert({
+      id: c.id,
+      title: c.title,
+      business_id: c.businessId,
+      channel: c.channel,
+      format: c.format,
+      post_date: c.postDate,
+      stage: c.stage,
+      owner: c.owner,
+    });
+  }
 }
 
 export async function syncAuditLog(a: AuditLogEntry) {

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { CalendarDays, FileText, Plus } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CalendarDays, ExternalLink, FileText, Plus } from 'lucide-react';
 import {
   BusinessUnit,
   ContentItem,
@@ -16,6 +17,7 @@ interface ContentPlanningViewProps {
   activeBusiness: BusinessUnit;
   businesses: BusinessUnit[];
   team: TeamNode[];
+  currentUserName?: string;
   contentItems: ContentItem[];
   onAddContent: (item: ContentItem) => void;
   onUpdateContent: (item: ContentItem) => void;
@@ -34,11 +36,13 @@ export const ContentPlanningView: React.FC<ContentPlanningViewProps> = ({
   activeBusiness,
   businesses,
   team,
+  currentUserName,
   contentItems,
   onAddContent,
   onUpdateContent,
   onSelectModule,
 }) => {
+  const navigate = useNavigate();
   const [stageFilter, setStageFilter] = useState<'All' | ContentStage>('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ContentItem | null>(null);
@@ -160,7 +164,8 @@ export const ContentPlanningView: React.FC<ContentPlanningViewProps> = ({
                 <th className="px-4 py-3">Channel &amp; Format</th>
                 <th className="px-4 py-3">Posting Date</th>
                 <th className="px-4 py-3">Stage</th>
-                <th className="px-5 py-3 text-right">Owner</th>
+                <th className="px-4 py-3">Owner / Assigned To</th>
+                <th className="px-5 py-3 text-right">Draft</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -169,10 +174,9 @@ export const ContentPlanningView: React.FC<ContentPlanningViewProps> = ({
                 return (
                   <tr
                     key={item.id}
-                    onClick={() => {
-                      setEditingItem(item);
-                      setModalOpen(true);
-                    }}
+                    onClick={() =>
+                      navigate(`/b/${activeBusiness.id}/content-planning/${item.id}`)
+                    }
                     className="cursor-pointer transition hover:bg-slate-50/80"
                   >
                     <td className="px-5 py-3 font-medium text-slate-900">
@@ -223,8 +227,23 @@ export const ContentPlanningView: React.FC<ContentPlanningViewProps> = ({
                         ))}
                       </select>
                     </td>
-                    <td className="px-5 py-3 text-right text-xs text-slate-600">
-                      {item.owner}
+                    <td className="px-4 py-3 text-xs text-slate-600">
+                      <div>{item.owner}</div>
+                      <div className="text-[11px] text-slate-400">
+                        → {item.assignedTo || 'Unassigned'}
+                      </div>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(`/b/${activeBusiness.id}/content-planning/${item.id}`);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Open <ExternalLink className="h-3 w-3" />
+                      </button>
                     </td>
                   </tr>
                 );
@@ -232,7 +251,7 @@ export const ContentPlanningView: React.FC<ContentPlanningViewProps> = ({
               {filteredItems.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-5 py-8 text-center text-xs text-slate-400"
                   >
                     No content items match this filter. Click &ldquo;Schedule Content&rdquo; to add one.
@@ -250,6 +269,7 @@ export const ContentPlanningView: React.FC<ContentPlanningViewProps> = ({
         activeBusiness={activeBusiness}
         businesses={businesses}
         team={team}
+        currentUserName={currentUserName}
         onClose={() => setModalOpen(false)}
         onSave={(item, isEdit) =>
           isEdit ? onUpdateContent(item) : onAddContent(item)
