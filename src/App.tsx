@@ -9,10 +9,12 @@ import {
 import { DEFAULT_ROLES, PORTFOLIO_ROOT } from './data/mockCrmData';
 import { getModulePath, SLUG_TO_MODULE } from './config/navigation';
 import {
+  AppNotification,
   AuditLogEntry,
   BusinessId,
   BusinessUnit,
   ContentItem,
+  DailyCheckIn,
   LeadItem,
   ModuleId,
   PaymentRecord,
@@ -21,7 +23,9 @@ import {
   ProductVaultItem,
   RoleDefinition,
   RoleId,
+  TaskComment,
   TaskItem,
+  TaskSubtask,
   TeamNode,
 } from './types/crm';
 import { Sidebar } from './components/Sidebar';
@@ -45,18 +49,23 @@ import { ProductResearchView } from './components/views/ProductResearchView';
 import {
   deleteTeamMember,
   fetchInitialCrmData,
+  markNotificationsRead,
   subscribeToCrmChanges,
   SyncResult,
   syncAuditLog,
   syncBusiness,
   syncContentItem,
+  syncDailyCheckIn,
   syncLead,
+  syncNotification,
   syncPayment,
   syncProductResearchItem,
   syncProductResearchTask,
   syncProductVaultItem,
   syncRole,
   syncTask,
+  syncTaskComment,
+  syncTaskSubtask,
   syncTeamMember,
 } from './lib/crmRepository';
 import { ContentPlanningView } from './components/views/ContentPlanningView';
@@ -65,6 +74,11 @@ import { AuditLogsView } from './components/views/AuditLogsView';
 const ProductResearchDetailView = lazy(() =>
   import('./components/views/ProductResearchDetailView').then((m) => ({
     default: m.ProductResearchDetailView,
+  }))
+);
+const TaskDetailView = lazy(() =>
+  import('./components/views/TaskDetailView').then((m) => ({
+    default: m.TaskDetailView,
   }))
 );
 
@@ -123,6 +137,10 @@ export function App() {
   const [products, setProducts] = useState<ProductVaultItem[]>([]);
   const [researchProducts, setResearchProducts] = useState<ProductResearchItem[]>([]);
   const [researchTasks, setResearchTasks] = useState<ProductResearchTask[]>([]);
+  const [taskSubtasks, setTaskSubtasks] = useState<TaskSubtask[]>([]);
+  const [taskComments, setTaskComments] = useState<TaskComment[]>([]);
+  const [dailyCheckins, setDailyCheckins] = useState<DailyCheckIn[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -145,6 +163,10 @@ export function App() {
         if (res.products) setProducts(res.products);
         if (res.researchProducts) setResearchProducts(res.researchProducts);
         if (res.researchTasks) setResearchTasks(res.researchTasks);
+        if (res.taskSubtasks) setTaskSubtasks(res.taskSubtasks);
+        if (res.taskComments) setTaskComments(res.taskComments);
+        if (res.dailyCheckins) setDailyCheckins(res.dailyCheckins);
+        if (res.notifications) setNotifications(res.notifications);
         if (res.auditLogs) setAuditLogs(res.auditLogs);
       });
     };
@@ -196,7 +218,7 @@ export function App() {
   const activeModule: ModuleId =
     isAdminRoute && isAdminUser
       ? 'admin'
-      : (urlModuleSlug && SLUG_TO_MODULE[urlModuleSlug]) || 'overview';
+      : (urlModuleSlug && SLUG_TO_MODULE[urlModuleSlug]) || 'my_day';
 
   useEffect(() => {
     if (!currentUser) return;
@@ -258,7 +280,10 @@ export function App() {
     const targetBiz = safeUser.businessId || 'all';
     setLastBusinessId(targetBiz);
     const roleObj = roles.find((r) => r.id === safeUser.roleId) ?? roles[0];
-    navigate(getModulePath(targetBiz, roleObj.allowedModules[0] ?? 'overview'));
+    const defaultMod = roleObj.allowedModules.includes('my_day')
+      ? 'my_day'
+      : roleObj.allowedModules[0] ?? 'overview';
+    navigate(getModulePath(targetBiz, defaultMod));
     const entry: AuditLogEntry = {
       id: `aud-${Date.now()}`,
       timestamp: new Date().toLocaleString('en-IN', {
@@ -311,6 +336,58 @@ export function App() {
     navigate(getModulePath(nextBiz, nextMod));
   };
 
+  const pushNotification = (params: {
+    recipientName: string;
+    title: string;
+    message: string;
+    linkPath?: string;
+  }) => {
+    const n: AppNotification = {
+      id: `notif-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      recipientName: params.recipientName || 'All',
+      actorName: currentUser.name,
+      title: params.title,
+      message: params.message,
+      linkPath: params.linkPath,
+      isRead: false,
+      createdAt: new Date().toISOString(),
+    };
+    setNotifications((prev) => [n, ...prev]);
+    void syncNotification(n);
+  };
+
+  const getAssigneeList = (assignees?: string[], fallbackStr?: string): string[] => {
+    if (assignees && assignees.length > 0) return assignees;
+    return (fallbackStr ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+  };
+
+  const isTaskVisibleToUser = (
+    assignees: string[] | undefined,
+    fallbackStr: string,
+    createdBy: string | undefined,
+    userName: string
+  ): boolean => {
+    if (createdBy && createdBy === userName) return true;
+    return getAssigneeList(assignees, fallbackStr).includes(userName);
+  };
+
+  const notifyAssignees = (
+    assignees: string[] | undefined,
+    fallbackStr: string,
+    title: string,
+    message: string,
+    linkPath: string
+  ) => {
+    const list = getAssigneeList(assignees, fallbackStr);
+    const recipients = list.length > 0 ? list : ['All'];
+    for (const recipientName of recipients) {
+      pushNotification({ recipientName, title, message, linkPath });
+    }
+  };
+
   const handleToggleTask = async (id: string) => {
     let targetTask: TaskItem | null = null;
     setTasks((prev) =>
@@ -327,6 +404,95 @@ export function App() {
       const t: TaskItem = targetTask;
       reportIfError('task status', await syncTask(t));
       void handleLogAction('Updated task status', `${t.title} → ${t.status}`);
+      notifyAssignees(
+        t.assignees,
+        t.assignee,
+        `Task ${t.status}`,
+        `${t.title} was marked ${t.status}.`,
+        `/b/${t.businessId}/tasks/${t.id}`
+      );
+    }
+  };
+
+  const handleUpdateTask = async (updated: TaskItem) => {
+    setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    reportIfError(`task "${updated.title}"`, await syncTask(updated));
+    void handleLogAction('Updated task', `${updated.title} (${updated.status})`);
+    notifyAssignees(
+      updated.assignees,
+      updated.assignee,
+      'Task Updated',
+      `${updated.title} (${updated.status})`,
+      `/b/${updated.businessId}/tasks/${updated.id}`
+    );
+  };
+
+  const handleAddSubtask = async (subtask: TaskSubtask) => {
+    setTaskSubtasks((prev) => [...prev, subtask]);
+    reportIfError(`subtask "${subtask.title}"`, await syncTaskSubtask(subtask));
+    void handleLogAction('Added subtask', subtask.title);
+    const parentTask =
+      tasks.find((t) => t.id === subtask.taskId) ??
+      researchTasks.find((t) => t.id === subtask.taskId);
+    const biz = parentTask?.businessId ?? activeBusiness.id;
+    pushNotification({
+      recipientName: subtask.assignedTo || 'All',
+      title: 'New Subtask Added',
+      message: `${subtask.title}${parentTask ? ` (on "${parentTask.title}")` : ''}`,
+      linkPath: `/b/${biz}/tasks/${subtask.taskId}`,
+    });
+  };
+
+  const handleToggleSubtask = async (updated: TaskSubtask) => {
+    setTaskSubtasks((prev) =>
+      prev.map((s) => (s.id === updated.id ? updated : s))
+    );
+    reportIfError(`subtask "${updated.title}"`, await syncTaskSubtask(updated));
+    void handleLogAction(
+      updated.completed ? 'Completed subtask' : 'Reopened subtask',
+      updated.title
+    );
+    const parentTask =
+      tasks.find((t) => t.id === updated.taskId) ??
+      researchTasks.find((t) => t.id === updated.taskId);
+    const biz = parentTask?.businessId ?? activeBusiness.id;
+    pushNotification({
+      recipientName: 'All',
+      title: updated.completed ? 'Subtask Completed' : 'Subtask Reopened',
+      message: updated.title,
+      linkPath: `/b/${biz}/tasks/${updated.taskId}`,
+    });
+  };
+
+  const handleAddComment = async (comment: TaskComment) => {
+    setTaskComments((prev) => [comment, ...prev]);
+    reportIfError('task comment', await syncTaskComment(comment));
+    void handleLogAction(
+      comment.kind === 'Issue' ? 'Reported task issue' : 'Posted task update',
+      comment.body.slice(0, 60)
+    );
+    const parentStd = tasks.find((t) => t.id === comment.taskId);
+    const parentRes = researchTasks.find((t) => t.id === comment.taskId);
+    const parentTitle = parentStd?.title ?? parentRes?.title ?? 'Task';
+    const biz = parentStd?.businessId ?? parentRes?.businessId ?? activeBusiness.id;
+    const notifTitle =
+      comment.kind === 'Issue' ? `Issue Reported: ${parentTitle}` : `Work Update: ${parentTitle}`;
+    const linkPath = `/b/${biz}/tasks/${comment.taskId}`;
+    if (comment.kind === 'Issue') {
+      pushNotification({
+        recipientName: 'All',
+        title: notifTitle,
+        message: comment.body,
+        linkPath,
+      });
+    } else {
+      notifyAssignees(
+        parentStd?.assignees ?? parentRes?.assignees,
+        parentStd?.assignee ?? parentRes?.assignedTo ?? '',
+        notifTitle,
+        comment.body,
+        linkPath
+      );
     }
   };
 
@@ -334,6 +500,59 @@ export function App() {
     setTasks((prev) => [newTask, ...prev]);
     reportIfError(`task "${newTask.title}"`, await syncTask(newTask));
     void handleLogAction('Assigned task', `${newTask.title} (→ ${newTask.assignee})`);
+    notifyAssignees(
+      newTask.assignees,
+      newTask.assignee,
+      'New Task Assigned',
+      `${newTask.title} (${newTask.priority})`,
+      `/b/${newTask.businessId}/tasks/${newTask.id}`
+    );
+  };
+
+  const handleCheckIn = async (dayFocus: string) => {
+    const now = new Date();
+    const workDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(
+      2,
+      '0'
+    )}-${String(now.getDate()).padStart(2, '0')}`;
+    const checkin: DailyCheckIn = {
+      id: `${currentUser.id}_${workDate}`,
+      userId: currentUser.id,
+      userName: currentUser.name,
+      businessId: activeBusiness.id,
+      workDate,
+      checkedInAt: now.toISOString(),
+      dayFocus,
+      status: 'Active',
+    };
+    setDailyCheckins((prev) => [
+      checkin,
+      ...prev.filter((c) => c.id !== checkin.id),
+    ]);
+    reportIfError('daily check-in', await syncDailyCheckIn(checkin));
+    void handleLogAction(
+      'Checked in for the day',
+      dayFocus ? `Focus: ${dayFocus}` : 'Started workday'
+    );
+    pushNotification({
+      recipientName: 'All',
+      title: `${currentUser.name} Checked In`,
+      message: dayFocus ? `Focus: ${dayFocus}` : 'Started their workday.',
+      linkPath: `/b/${activeBusiness.id}/my-day`,
+    });
+  };
+
+  const handleCheckOut = async (checkin: DailyCheckIn) => {
+    const updated: DailyCheckIn = {
+      ...checkin,
+      checkedOutAt: new Date().toISOString(),
+      status: 'Completed',
+    };
+    setDailyCheckins((prev) =>
+      prev.map((c) => (c.id === updated.id ? updated : c))
+    );
+    reportIfError('daily check-out', await syncDailyCheckIn(updated));
+    void handleLogAction('Checked out for the day', `Work date: ${updated.workDate}`);
   };
 
   const handleAddLead = async (lead: LeadItem) => {
@@ -474,6 +693,13 @@ export function App() {
       await syncProductResearchTask(task)
     );
     void handleLogAction('Added research task', `${task.title} (→ ${task.assignedTo})`);
+    notifyAssignees(
+      task.assignees,
+      task.assignedTo,
+      'New Research Task',
+      `${task.title} (${task.priority})`,
+      `/b/${task.businessId}/tasks/${task.id}`
+    );
   };
 
   const handleUpdateResearchTask = async (updated: ProductResearchTask) => {
@@ -485,12 +711,31 @@ export function App() {
       await syncProductResearchTask(updated)
     );
     void handleLogAction('Updated research task', `${updated.title} → ${updated.status}`);
+    notifyAssignees(
+      updated.assignees,
+      updated.assignedTo,
+      'Research Task Updated',
+      `${updated.title} → ${updated.status}`,
+      `/b/${updated.businessId}/tasks/${updated.id}`
+    );
   };
 
   const allowedBizIds = new Set(accessibleBusinesses.map((b) => b.id));
   const scopedTasks = hasFullPortfolioAccess
     ? tasks
     : tasks.filter((t) => allowedBizIds.has(t.businessId));
+
+  // Strictly restrict task visibility: non-admin employees only see tasks assigned to them or created by them
+  const visibleTasks = isAdminUser
+    ? scopedTasks
+    : scopedTasks.filter((t) =>
+        isTaskVisibleToUser(t.assignees, t.assignee, t.createdBy, currentUser.name)
+      );
+  const visibleResearchTasks = isAdminUser
+    ? researchTasks
+    : researchTasks.filter((t) =>
+        isTaskVisibleToUser(t.assignees, t.assignedTo, t.createdBy, currentUser.name)
+      );
   const scopedLeads = hasFullPortfolioAccess
     ? leads
     : leads.filter((l) => allowedBizIds.has(l.businessId));
@@ -512,7 +757,7 @@ export function App() {
             businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
-            tasks={scopedTasks}
+            tasks={visibleTasks}
             leads={scopedLeads}
             payments={scopedPayments}
             onSelectBusiness={handleSelectBusiness}
@@ -525,7 +770,11 @@ export function App() {
             businesses={accessibleBusinesses}
             activeBusiness={activeBusiness}
             activeRole={activeRole}
-            tasks={scopedTasks}
+            currentUser={currentUser}
+            dailyCheckins={dailyCheckins}
+            tasks={visibleTasks}
+            onCheckIn={handleCheckIn}
+            onCheckOut={handleCheckOut}
             onToggleTask={handleToggleTask}
             onOpenCreateTask={() => setTaskModalOpen(true)}
           />
@@ -538,7 +787,7 @@ export function App() {
             team={team}
             currentUserName={currentUser.name}
             researchProducts={researchProducts}
-            researchTasks={researchTasks}
+            researchTasks={visibleResearchTasks}
             onAddResearchProduct={handleAddResearchProduct}
           />
         );
@@ -623,6 +872,33 @@ export function App() {
     }
   };
 
+  const myNotifications = notifications.filter(
+    (n) =>
+      n.recipientName === currentUser.name ||
+      (isAdminUser && n.recipientName === 'All')
+  );
+
+  const handleClickNotification = async (notif: AppNotification) => {
+    if (!notif.isRead) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, isRead: true } : n))
+      );
+      void markNotificationsRead([notif.id]);
+    }
+    if (notif.linkPath) {
+      navigate(notif.linkPath);
+    }
+  };
+
+  const handleMarkAllRead = () => {
+    const unreadIds = myNotifications.filter((n) => !n.isRead).map((n) => n.id);
+    if (unreadIds.length === 0) return;
+    setNotifications((prev) =>
+      prev.map((n) => (unreadIds.includes(n.id) ? { ...n, isRead: true } : n))
+    );
+    void markNotificationsRead(unreadIds);
+  };
+
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900">
       <Sidebar
@@ -641,10 +917,12 @@ export function App() {
           roles={roles}
           activeRole={activeRole}
           currentUser={currentUser}
-          auditLogs={auditLogs}
+          notifications={myNotifications}
           onSelectRole={handleSelectRole}
           onOpenCommandPalette={() => setCommandOpen(true)}
           onQuickCreateTask={() => setTaskModalOpen(true)}
+          onClickNotification={handleClickNotification}
+          onMarkAllRead={handleMarkAllRead}
           onLogout={handleLogout}
         />
 
@@ -671,9 +949,28 @@ export function App() {
               <Routes>
                 <Route
                   path="/"
-                  element={<Navigate to={`/b/${activeBusiness.id}/overview`} replace />}
+                  element={<Navigate to={`/b/${activeBusiness.id}/my-day`} replace />}
                 />
-                <Route path="/b/:businessId" element={<Navigate to="overview" replace />} />
+                <Route path="/b/:businessId" element={<Navigate to="my-day" replace />} />
+                <Route
+                  path="/b/:businessId/tasks/:taskId"
+                  element={
+                    <TaskDetailView
+                      businesses={businesses}
+                      team={team}
+                      currentUserName={currentUser.name}
+                      tasks={visibleTasks}
+                      researchTasks={visibleResearchTasks}
+                      subtasks={taskSubtasks}
+                      comments={taskComments}
+                      onUpdateTask={handleUpdateTask}
+                      onUpdateResearchTask={handleUpdateResearchTask}
+                      onAddSubtask={handleAddSubtask}
+                      onToggleSubtask={handleToggleSubtask}
+                      onAddComment={handleAddComment}
+                    />
+                  }
+                />
                 <Route
                   path="/b/:businessId/product-research/:productId"
                   element={
@@ -681,8 +978,9 @@ export function App() {
                       businesses={businesses}
                       roles={roles}
                       team={team}
+                      currentUserName={currentUser.name}
                       researchProducts={researchProducts}
-                      researchTasks={researchTasks}
+                      researchTasks={visibleResearchTasks}
                       onUpdateResearchProduct={handleUpdateResearchProduct}
                       onAddResearchTask={handleAddResearchTask}
                       onUpdateResearchTask={handleUpdateResearchTask}
@@ -724,7 +1022,7 @@ export function App() {
                 />
                 <Route
                   path="*"
-                  element={<Navigate to={`/b/${activeBusiness.id}/overview`} replace />}
+                  element={<Navigate to={`/b/${activeBusiness.id}/my-day`} replace />}
                 />
               </Routes>
             </Suspense>
@@ -745,6 +1043,7 @@ export function App() {
         open={taskModalOpen}
         businesses={accessibleBusinesses}
         team={team}
+        currentUserName={currentUser.name}
         defaultBusinessId={activeBusinessId}
         onClose={() => setTaskModalOpen(false)}
         onCreate={handleCreateTask}

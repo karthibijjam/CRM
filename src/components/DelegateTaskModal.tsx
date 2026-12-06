@@ -6,6 +6,7 @@ interface DelegateTaskModalProps {
   open: boolean;
   businesses: BusinessUnit[];
   team: TeamNode[];
+  currentUserName: string;
   defaultBusinessId: BusinessId;
   onClose: () => void;
   onCreate: (task: TaskItem) => void;
@@ -15,6 +16,7 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
   open,
   businesses,
   team,
+  currentUserName,
   defaultBusinessId,
   onClose,
   onCreate,
@@ -22,7 +24,7 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
   const operatingCompanies = businesses.filter((b) => b.id !== 'all');
   const [title, setTitle] = useState('');
   const [businessId, setBusinessId] = useState<Exclude<BusinessId, 'all'>>('all');
-  const [assignee, setAssignee] = useState('');
+  const [selectedAssignees, setSelectedAssignees] = useState<string[]>([]);
   const [priority, setPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
   const [dueTime, setDueTime] = useState('03:00 PM');
 
@@ -34,24 +36,34 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
         ? operatingCompanies[0]?.id ?? 'all'
         : defaultBusinessId
     );
-    setAssignee(team[0]?.name ?? '');
+    setSelectedAssignees(team[0]?.name ? [team[0].name] : [currentUserName]);
     setPriority('P1');
     setDueTime('03:00 PM');
   }, [open, defaultBusinessId]);
 
   if (!open) return null;
 
+  const toggleAssignee = (name: string) => {
+    setSelectedAssignees((prev) =>
+      prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]
+    );
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
-    const assignedMember = team.find((m) => m.name === assignee);
+    const finalAssignees =
+      selectedAssignees.length > 0 ? selectedAssignees : [currentUserName];
+    const primaryMember = team.find((m) => m.name === finalAssignees[0]);
     onCreate({
       id: `t-${Date.now()}`,
       title: title.trim(),
       businessId,
       module: 'my_day',
-      assignee: assignee || 'Unassigned',
-      assigneeRole: assignedMember?.roleTitle ?? 'Team Member',
+      assignee: finalAssignees.join(', '),
+      assignees: finalAssignees,
+      createdBy: currentUserName,
+      assigneeRole: primaryMember?.roleTitle ?? 'Team Member',
       dueTime,
       priority,
       status: 'Scheduled',
@@ -121,30 +133,38 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block font-medium text-slate-700">Assign To</label>
-              <select
-                value={assignee}
-                onChange={(e) => setAssignee(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:outline-none"
-              >
-                {team.length === 0 && <option value="">Unassigned</option>}
-                {team.map((m) => (
-                  <option key={m.id} value={m.name}>
-                    {m.name}
-                  </option>
-                ))}
-              </select>
+          <div>
+            <label className="mb-1.5 block font-medium text-slate-700">
+              Assign To (Select 1 or more people)
+            </label>
+            <div className="max-h-32 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
+              {team.map((m) => (
+                <label
+                  key={m.id}
+                  className="flex cursor-pointer items-center justify-between text-xs text-slate-700"
+                >
+                  <span className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={selectedAssignees.includes(m.name)}
+                      onChange={() => toggleAssignee(m.name)}
+                      className="h-3.5 w-3.5 accent-slate-900"
+                    />
+                    <span className="font-medium text-slate-800">{m.name}</span>
+                  </span>
+                  <span className="text-[11px] text-slate-400">{m.roleTitle}</span>
+                </label>
+              ))}
             </div>
-            <div>
-              <label className="mb-1 block font-medium text-slate-700">Due Time</label>
-              <input
-                value={dueTime}
-                onChange={(e) => setDueTime(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 focus:outline-none"
-              />
-            </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block font-medium text-slate-700">Due Time</label>
+            <input
+              value={dueTime}
+              onChange={(e) => setDueTime(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-800 focus:outline-none"
+            />
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
@@ -159,7 +179,7 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
               type="submit"
               className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800"
             >
-              Assign Task
+              Assign Task ({selectedAssignees.length || 1})
             </button>
           </div>
         </form>

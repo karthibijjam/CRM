@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
-import { Bell, Command, LogOut, Plus, Shield } from 'lucide-react';
-import { AuditLogEntry, RoleDefinition, RoleId, TeamNode } from '../types/crm';
+import { Bell, CheckCheck, Command, LogOut, Plus, Shield } from 'lucide-react';
+import { AppNotification, RoleDefinition, RoleId, TeamNode } from '../types/crm';
 
 interface TopBarProps {
   roles: RoleDefinition[];
   activeRole: RoleDefinition;
   currentUser: TeamNode;
-  auditLogs: AuditLogEntry[];
+  notifications: AppNotification[];
   onSelectRole: (roleId: RoleId) => void;
   onOpenCommandPalette: () => void;
   onQuickCreateTask: () => void;
+  onClickNotification: (notif: AppNotification) => void;
+  onMarkAllRead: () => void;
   onLogout: () => void;
 }
 
@@ -17,15 +19,18 @@ export const TopBar: React.FC<TopBarProps> = ({
   roles,
   activeRole,
   currentUser,
-  auditLogs,
+  notifications,
   onSelectRole,
   onOpenCommandPalette,
   onQuickCreateTask,
+  onClickNotification,
+  onMarkAllRead,
   onLogout,
 }) => {
   const [notifOpen, setNotifOpen] = useState(false);
   const isAdminUser =
     currentUser.roleId === 'founder' || currentUser.roleId === 'co_founder';
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-end border-b border-slate-200 bg-white px-5">
@@ -82,13 +87,15 @@ export const TopBar: React.FC<TopBarProps> = ({
         {/* Notifications Popover */}
         <div className="relative">
           <button
-            title="Recent Activity & Notifications"
+            title="Notifications"
             onClick={() => setNotifOpen((v) => !v)}
             className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
           >
             <Bell className="h-4 w-4" />
-            {auditLogs.length > 0 && (
-              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+            {unreadCount > 0 && (
+              <span className="absolute -right-1 -top-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
             )}
           </button>
 
@@ -98,22 +105,61 @@ export const TopBar: React.FC<TopBarProps> = ({
                 className="fixed inset-0 z-20"
                 onClick={() => setNotifOpen(false)}
               />
-              <div className="absolute right-0 top-10 z-30 w-80 rounded-xl border border-slate-200 bg-white shadow-xl">
-                <div className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-900">
-                  Recent Workspace Activity
+              <div className="absolute right-0 top-10 z-30 w-80 rounded-xl border border-slate-200 bg-white shadow-xl sm:w-96">
+                <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+                  <span className="text-xs font-semibold text-slate-900">
+                    Notifications {unreadCount > 0 ? `(${unreadCount} unread)` : ''}
+                  </span>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={onMarkAllRead}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" /> Mark all read
+                    </button>
+                  )}
                 </div>
-                <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
-                  {auditLogs.slice(0, 8).map((log) => (
-                    <div key={log.id} className="px-4 py-2.5 text-xs">
-                      <div className="font-medium text-slate-800">{log.action}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {log.target} · {log.actor}
+                <div className="max-h-80 divide-y divide-slate-100 overflow-y-auto">
+                  {notifications.slice(0, 20).map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        onClickNotification(n);
+                        setNotifOpen(false);
+                      }}
+                      className={`flex w-full items-start gap-2.5 px-4 py-3 text-left text-xs transition hover:bg-slate-50 ${
+                        !n.isRead ? 'bg-indigo-50/40' : ''
+                      }`}
+                    >
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          !n.isRead ? 'bg-indigo-600' : 'bg-transparent'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-900">{n.title}</span>
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {new Date(n.createdAt).toLocaleTimeString('en-IN', {
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-600">
+                          {n.message}
+                        </p>
+                        <div className="mt-0.5 text-[10px] text-slate-400">
+                          by {n.actorName}
+                        </div>
                       </div>
-                    </div>
+                    </button>
                   ))}
-                  {auditLogs.length === 0 && (
-                    <div className="px-4 py-6 text-center text-xs text-slate-400">
-                      No recent activity yet.
+                  {notifications.length === 0 && (
+                    <div className="px-4 py-8 text-center text-xs text-slate-400">
+                      No notifications yet. Task updates &amp; issues will appear here.
                     </div>
                   )}
                 </div>

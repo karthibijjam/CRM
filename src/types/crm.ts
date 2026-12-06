@@ -68,11 +68,17 @@ export interface TaskItem {
   businessId: Exclude<BusinessId, 'all'>;
   module: ModuleId;
   assignee: string;
+  assignees?: string[];
+  createdBy?: string;
   assigneeRole: string;
   dueTime: string;
   priority: 'P0' | 'P1' | 'P2';
   status: 'In Progress' | 'Scheduled' | 'Blocked' | 'Done';
   delegatedByFounder?: boolean;
+  startDate?: string;
+  targetDate?: string;
+  estimatedHours?: number;
+  loggedMinutes?: number;
 }
 
 export interface LeadItem {
@@ -149,10 +155,57 @@ export interface ProductResearchTask {
   businessId: Exclude<BusinessId, 'all'>;
   title: string;
   assignedTo: string;
+  assignees?: string[];
+  createdBy?: string;
   priority: 'P0' | 'P1' | 'P2';
   dueDate?: string;
   status: ProductResearchTaskStatus;
   notes?: string;
+  startDate?: string;
+  targetDate?: string;
+  estimatedHours?: number;
+  loggedMinutes?: number;
+}
+
+export interface TaskSubtask {
+  id: string;
+  taskId: string;
+  title: string;
+  completed: boolean;
+  assignedTo?: string;
+}
+
+export interface TaskComment {
+  id: string;
+  taskId: string;
+  author: string;
+  kind: 'Update' | 'Issue';
+  body: string;
+  minutesLogged?: number;
+  createdAt: string;
+}
+
+export interface DailyCheckIn {
+  id: string;
+  userId: string;
+  userName: string;
+  businessId: BusinessId;
+  workDate: string; // YYYY-MM-DD
+  checkedInAt: string;
+  checkedOutAt?: string;
+  dayFocus: string;
+  status: 'Active' | 'Completed';
+}
+
+export interface AppNotification {
+  id: string;
+  recipientName: string;
+  actorName: string;
+  title: string;
+  message: string;
+  linkPath?: string;
+  isRead: boolean;
+  createdAt: string;
 }
 
 export interface TeamNode {

@@ -26,6 +26,7 @@ interface ProductResearchDetailViewProps {
   businesses: BusinessUnit[];
   roles: RoleDefinition[];
   team: TeamNode[];
+  currentUserName: string;
   researchProducts: ProductResearchItem[];
   researchTasks: ProductResearchTask[];
   onUpdateResearchProduct: (item: ProductResearchItem) => void;
@@ -51,6 +52,7 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
   businesses,
   roles,
   team,
+  currentUserName,
   researchProducts,
   researchTasks,
   onUpdateResearchProduct,
@@ -78,7 +80,7 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
   // Add Task modal state
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [tTitle, setTTitle] = useState('');
-  const [tAssignee, setTAssignee] = useState('');
+  const [tAssignees, setTAssignees] = useState<string[]>([]);
   const [tPriority, setTPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
   const [tDueDate, setTDueDate] = useState('');
   const [tNotes, setTNotes] = useState('');
@@ -151,12 +153,18 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
   const handleAddTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!tTitle.trim()) return;
+    const finalAssignees =
+      tAssignees.length > 0
+        ? tAssignees
+        : [eligibleMembers[0]?.name || product.owner];
     onAddResearchTask({
       id: `prt-${Date.now()}`,
       productId: product.id,
       businessId: product.businessId,
       title: tTitle.trim(),
-      assignedTo: tAssignee || eligibleMembers[0]?.name || product.owner,
+      assignedTo: finalAssignees.join(', '),
+      assignees: finalAssignees,
+      createdBy: currentUserName,
       priority: tPriority,
       dueDate: tDueDate || undefined,
       status: 'To Do',
@@ -189,7 +197,7 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
           <button
             type="button"
             onClick={() => {
-              setTAssignee(eligibleMembers[0]?.name ?? product.owner);
+              setTAssignees([eligibleMembers[0]?.name ?? product.owner]);
               setTaskModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
@@ -392,7 +400,7 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
           <button
             type="button"
             onClick={() => {
-              setTAssignee(eligibleMembers[0]?.name ?? product.owner);
+              setTAssignees([eligibleMembers[0]?.name ?? product.owner]);
               setTaskModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
@@ -405,17 +413,19 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
           {productTasks.map((task) => (
             <div
               key={task.id}
-              className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
+              onClick={() => navigate(`/b/${businessId}/tasks/${task.id}`)}
+              className="flex cursor-pointer flex-col justify-between gap-3 px-5 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center"
             >
               <div className="flex items-start gap-3">
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={(e) => {
+                    e.stopPropagation();
                     onUpdateResearchTask({
                       ...task,
                       status: task.status === 'Done' ? 'To Do' : 'Done',
-                    })
-                  }
+                    });
+                  }}
                   className="mt-0.5 text-slate-400 hover:text-emerald-600"
                 >
                   <CheckCircle2
@@ -442,7 +452,7 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                 <select
                   value={task.status}
                   onChange={(e) =>
@@ -512,39 +522,52 @@ export const ProductResearchDetailView: React.FC<ProductResearchDetailViewProps>
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">
-                    Assign To (Authorized Users)
-                  </label>
-                  <select
-                    value={tAssignee}
-                    onChange={(e) => setTAssignee(e.target.value)}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    {eligibleMembers.map((m) => (
-                      <option key={m.id} value={m.name}>
-                        {m.name} ({m.roleTitle})
-                      </option>
-                    ))}
-                  </select>
+              <div>
+                <label className="mb-1.5 block font-medium text-slate-700">
+                  Assign To (Select 1 or more people)
+                </label>
+                <div className="max-h-32 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50/60 p-2.5">
+                  {eligibleMembers.map((m) => (
+                    <label
+                      key={m.id}
+                      className="flex cursor-pointer items-center justify-between text-xs text-slate-700"
+                    >
+                      <span className="flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={tAssignees.includes(m.name)}
+                          onChange={() =>
+                            setTAssignees((prev) =>
+                              prev.includes(m.name)
+                                ? prev.filter((n) => n !== m.name)
+                                : [...prev, m.name]
+                            )
+                          }
+                          className="h-3.5 w-3.5 accent-slate-900"
+                        />
+                        <span className="font-medium text-slate-800">{m.name}</span>
+                      </span>
+                      <span className="text-[11px] text-slate-400">{m.roleTitle}</span>
+                    </label>
+                  ))}
                 </div>
-                <div>
-                  <label className="mb-1 block font-medium text-slate-700">
-                    Priority
-                  </label>
-                  <select
-                    value={tPriority}
-                    onChange={(e) =>
-                      setTPriority(e.target.value as 'P0' | 'P1' | 'P2')
-                    }
-                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
-                  >
-                    <option value="P0">P0 · Critical</option>
-                    <option value="P1">P1 · High</option>
-                    <option value="P2">P2 · Normal</option>
-                  </select>
-                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">
+                  Priority
+                </label>
+                <select
+                  value={tPriority}
+                  onChange={(e) =>
+                    setTPriority(e.target.value as 'P0' | 'P1' | 'P2')
+                  }
+                  className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800"
+                >
+                  <option value="P0">P0 · Critical</option>
+                  <option value="P1">P1 · High</option>
+                  <option value="P2">P2 · Normal</option>
+                </select>
               </div>
 
               <div>

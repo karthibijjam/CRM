@@ -31,17 +31,17 @@ export interface NavItem {
 
 export const NAV_ITEMS: NavItem[] = [
   {
+    id: 'my_day',
+    label: 'My Day & Tasks',
+    shortDesc: 'Daily check-in, planner & team task delegation',
+    icon: CalendarCheck2,
+    group: 'Command & Execution',
+  },
+  {
     id: 'overview',
     label: 'Executive Overview',
     shortDesc: 'Portfolio & business unit command center',
     icon: LayoutDashboard,
-    group: 'Command & Execution',
-  },
-  {
-    id: 'my_day',
-    label: 'My Day & Tasks',
-    shortDesc: 'Daily planner & team task delegation',
-    icon: CalendarCheck2,
     group: 'Command & Execution',
   },
   {

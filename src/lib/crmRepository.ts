@@ -1,15 +1,19 @@
 import { supabase } from './supabase';
 import {
+  AppNotification,
   AuditLogEntry,
   BusinessUnit,
   ContentItem,
+  DailyCheckIn,
   LeadItem,
   PaymentRecord,
   ProductResearchItem,
   ProductResearchTask,
   ProductVaultItem,
   RoleDefinition,
+  TaskComment,
   TaskItem,
+  TaskSubtask,
   TeamNode,
 } from '../types/crm';
 
@@ -74,6 +78,10 @@ export async function fetchInitialCrmData(): Promise<{
   products?: ProductVaultItem[];
   researchProducts?: ProductResearchItem[];
   researchTasks?: ProductResearchTask[];
+  taskSubtasks?: TaskSubtask[];
+  taskComments?: TaskComment[];
+  dailyCheckins?: DailyCheckIn[];
+  notifications?: AppNotification[];
   auditLogs?: AuditLogEntry[];
 }> {
   try {
@@ -88,6 +96,10 @@ export async function fetchInitialCrmData(): Promise<{
       prodRes,
       resProdRes,
       resTaskRes,
+      subtaskRes,
+      commentRes,
+      checkinRes,
+      notifRes,
       audRes,
     ] = await Promise.all([
       supabase.from('businesses').select('*'),
@@ -110,6 +122,24 @@ export async function fetchInitialCrmData(): Promise<{
         .from('product_research_tasks')
         .select('*')
         .order('created_at', { ascending: false }),
+      supabase
+        .from('task_subtasks')
+        .select('*')
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('task_comments')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('daily_checkins')
+        .select('*')
+        .order('checked_in_at', { ascending: false })
+        .limit(100),
+      supabase
+        .from('notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(50),
       supabase
         .from('audit_logs')
         .select('*')
@@ -188,11 +218,23 @@ export async function fetchInitialCrmData(): Promise<{
               businessId: t.business_id,
               module: t.module,
               assignee: t.assignee,
+              assignees: Array.isArray(t.assignees) ? t.assignees : undefined,
+              createdBy: t.created_by || undefined,
               assigneeRole: t.assignee_role,
               dueTime: t.due_time,
               priority: t.priority,
               status: t.status,
               delegatedByFounder: t.delegated_by_founder,
+              startDate: t.start_date ?? undefined,
+              targetDate: t.target_date ?? undefined,
+              estimatedHours:
+                t.estimated_hours !== null && t.estimated_hours !== undefined
+                  ? Number(t.estimated_hours)
+                  : undefined,
+              loggedMinutes:
+                t.logged_minutes !== null && t.logged_minutes !== undefined
+                  ? Number(t.logged_minutes)
+                  : 0,
             }))
           : undefined,
       leads:
@@ -278,10 +320,70 @@ export async function fetchInitialCrmData(): Promise<{
             businessId: rt.business_id,
             title: rt.title,
             assignedTo: rt.assigned_to,
+            assignees: Array.isArray(rt.assignees) ? rt.assignees : undefined,
+            createdBy: rt.created_by || undefined,
             priority: rt.priority,
             dueDate: rt.due_date ?? undefined,
             status: rt.status,
             notes: rt.notes ?? undefined,
+            startDate: rt.start_date ?? undefined,
+            targetDate: rt.target_date ?? undefined,
+            estimatedHours:
+              rt.estimated_hours !== null && rt.estimated_hours !== undefined
+                ? Number(rt.estimated_hours)
+                : undefined,
+            loggedMinutes:
+              rt.logged_minutes !== null && rt.logged_minutes !== undefined
+                ? Number(rt.logged_minutes)
+                : 0,
+          }))
+        : undefined,
+      taskSubtasks: subtaskRes.data
+        ? subtaskRes.data.map((s) => ({
+            id: s.id,
+            taskId: s.task_id,
+            title: s.title,
+            completed: Boolean(s.completed),
+            assignedTo: s.assigned_to ?? undefined,
+          }))
+        : undefined,
+      taskComments: commentRes.data
+        ? commentRes.data.map((c) => ({
+            id: c.id,
+            taskId: c.task_id,
+            author: c.author,
+            kind: c.kind === 'Issue' ? 'Issue' : 'Update',
+            body: c.body,
+            minutesLogged:
+              c.minutes_logged !== null && c.minutes_logged !== undefined
+                ? Number(c.minutes_logged)
+                : 0,
+            createdAt: c.created_at,
+          }))
+        : undefined,
+      dailyCheckins: checkinRes.data
+        ? checkinRes.data.map((d) => ({
+            id: d.id,
+            userId: d.user_id,
+            userName: d.user_name,
+            businessId: d.business_id,
+            workDate: d.work_date,
+            checkedInAt: d.checked_in_at,
+            checkedOutAt: d.checked_out_at ?? undefined,
+            dayFocus: d.day_focus ?? '',
+            status: d.status === 'Completed' ? 'Completed' : 'Active',
+          }))
+        : undefined,
+      notifications: notifRes.data
+        ? notifRes.data.map((n) => ({
+            id: n.id,
+            recipientName: n.recipient_name,
+            actorName: n.actor_name,
+            title: n.title,
+            message: n.message,
+            linkPath: n.link_path ?? undefined,
+            isRead: Boolean(n.is_read),
+            createdAt: n.created_at,
           }))
         : undefined,
       auditLogs: audRes.data
@@ -401,11 +503,17 @@ export async function syncTask(t: TaskItem): Promise<SyncResult> {
       business_id: t.businessId,
       module: t.module,
       assignee: t.assignee,
+      assignees: t.assignees ?? [],
+      created_by: t.createdBy ?? '',
       assignee_role: t.assigneeRole,
       due_time: t.dueTime,
       priority: t.priority,
       status: t.status,
       delegated_by_founder: Boolean(t.delegatedByFounder),
+      start_date: t.startDate || null,
+      target_date: t.targetDate || null,
+      estimated_hours: t.estimatedHours ?? 0,
+      logged_minutes: t.loggedMinutes ?? 0,
     });
     return error ? { ok: false, error: error.message } : { ok: true };
   } finally {
@@ -509,11 +617,102 @@ export async function syncProductResearchTask(
       business_id: t.businessId,
       title: t.title,
       assigned_to: t.assignedTo,
+      assignees: t.assignees ?? [],
+      created_by: t.createdBy ?? '',
       priority: t.priority,
       due_date: t.dueDate || null,
       status: t.status,
       notes: t.notes ?? '',
+      start_date: t.startDate || null,
+      target_date: t.targetDate || null,
+      estimated_hours: t.estimatedHours ?? 0,
+      logged_minutes: t.loggedMinutes ?? 0,
     });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncTaskSubtask(s: TaskSubtask): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('task_subtasks').upsert({
+      id: s.id,
+      task_id: s.taskId,
+      title: s.title,
+      completed: s.completed,
+      assigned_to: s.assignedTo ?? null,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncTaskComment(c: TaskComment): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('task_comments').insert({
+      id: c.id,
+      task_id: c.taskId,
+      author: c.author,
+      kind: c.kind,
+      body: c.body,
+      minutes_logged: c.minutesLogged ?? 0,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncDailyCheckIn(d: DailyCheckIn): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('daily_checkins').upsert({
+      id: d.id,
+      user_id: d.userId,
+      user_name: d.userName,
+      business_id: d.businessId,
+      work_date: d.workDate,
+      checked_in_at: d.checkedInAt,
+      checked_out_at: d.checkedOutAt ?? null,
+      day_focus: d.dayFocus,
+      status: d.status,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncNotification(n: AppNotification): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('notifications').upsert({
+      id: n.id,
+      recipient_name: n.recipientName,
+      actor_name: n.actorName,
+      title: n.title,
+      message: n.message,
+      link_path: n.linkPath ?? null,
+      is_read: n.isRead,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function markNotificationsRead(ids: string[]): Promise<SyncResult> {
+  if (ids.length === 0) return { ok: true };
+  beginWrite();
+  try {
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .in('id', ids);
     return error ? { ok: false, error: error.message } : { ok: true };
   } finally {
     endWrite();

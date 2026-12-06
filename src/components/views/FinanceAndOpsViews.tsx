@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Clock, Lock, Plus, ShieldCheck, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { CheckCircle2, Clock, ExternalLink, Lock, Plus, ShieldCheck, X } from 'lucide-react';
 import {
   BusinessId,
   BusinessUnit,
+  DailyCheckIn,
   LeadItem,
   PaymentRecord,
   RoleDefinition,
@@ -20,15 +22,46 @@ const fmtCurrency = (n: number) =>
 const findBiz = (businesses: BusinessUnit[], id: BusinessId) =>
   businesses.find((b) => b.id === id) ?? businesses[0];
 
+const getTodayDateStr = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate()
+  ).padStart(2, '0')}`;
+};
+
 /* 1. MY DAY & TEAM TASK DELEGATION */
 export const MyDayView: React.FC<{
   businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
   activeRole: RoleDefinition;
+  currentUser: TeamNode;
+  dailyCheckins: DailyCheckIn[];
   tasks: TaskItem[];
+  onCheckIn: (dayFocus: string) => void;
+  onCheckOut: (checkin: DailyCheckIn) => void;
   onToggleTask: (id: string) => void;
   onOpenCreateTask: () => void;
-}> = ({ businesses, activeBusiness, activeRole, tasks, onToggleTask, onOpenCreateTask }) => {
+}> = ({
+  businesses,
+  activeBusiness,
+  activeRole,
+  currentUser,
+  dailyCheckins,
+  tasks,
+  onCheckIn,
+  onCheckOut,
+  onToggleTask,
+  onOpenCreateTask,
+}) => {
+  const navigate = useNavigate();
+  const [focusInput, setFocusInput] = useState('');
+  const todayStr = getTodayDateStr();
+
+  const myTodayCheckin = dailyCheckins.find(
+    (c) => c.userId === currentUser.id && c.workDate === todayStr
+  );
+  const teamTodayCheckins = dailyCheckins.filter((c) => c.workDate === todayStr);
+
   const scoped =
     activeBusiness.id === 'all'
       ? tasks
@@ -38,9 +71,15 @@ export const MyDayView: React.FC<{
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">My Day & Team Delegation</h1>
+          <h1 className="text-xl font-semibold text-slate-900">My Day &amp; Tasks</h1>
           <p className="text-sm text-slate-500">
-            Time-blocked founder schedule & cross-company task assignments
+            {new Date().toLocaleDateString('en-IN', {
+              weekday: 'long',
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            })}{' '}
+            · Daily check-in &amp; task execution
           </p>
         </div>
         {activeRole.canDelegateTasks && (
@@ -53,6 +92,133 @@ export const MyDayView: React.FC<{
         )}
       </div>
 
+      {/* Daily Check-In Card */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-2xs">
+        {!myTodayCheckin ? (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onCheckIn(focusInput.trim());
+              setFocusInput('');
+            }}
+            className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center"
+          >
+            <div className="flex-1">
+              <div className="text-sm font-semibold text-slate-900">
+                Good{' '}
+                {new Date().getHours() < 12
+                  ? 'Morning'
+                  : new Date().getHours() < 17
+                  ? 'Afternoon'
+                  : 'Evening'}
+                , {currentUser.name}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Check in to start your workday and log your main focus.
+              </p>
+              <input
+                value={focusInput}
+                onChange={(e) => setFocusInput(e.target.value)}
+                placeholder="What is your main focus today? (optional)"
+                className="mt-2.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-slate-400 focus:outline-none sm:max-w-md"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-emerald-700"
+            >
+              <CheckCircle2 className="h-4 w-4" /> Check In &amp; Start My Day
+            </button>
+          </form>
+        ) : (
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                    myTodayCheckin.status === 'Active'
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {myTodayCheckin.status === 'Active' ? 'Checked In · Day Active' : 'Day Completed'}
+                </span>
+                <span className="text-xs text-slate-500">
+                  Started at{' '}
+                  <strong className="text-slate-800">
+                    {new Date(myTodayCheckin.checkedInAt).toLocaleTimeString('en-IN', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </strong>
+                  {myTodayCheckin.checkedOutAt && (
+                    <>
+                      {' '}
+                      · Ended at{' '}
+                      <strong className="text-slate-800">
+                        {new Date(myTodayCheckin.checkedOutAt).toLocaleTimeString('en-IN', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </strong>
+                    </>
+                  )}
+                </span>
+              </div>
+              {myTodayCheckin.dayFocus && (
+                <p className="mt-1.5 text-xs text-slate-600">
+                  Today&apos;s Focus: <strong className="text-slate-900">{myTodayCheckin.dayFocus}</strong>
+                </p>
+              )}
+            </div>
+
+            {myTodayCheckin.status === 'Active' && (
+              <button
+                type="button"
+                onClick={() => onCheckOut(myTodayCheckin)}
+                className="shrink-0 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                End Day / Check Out
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Team Check-Ins Summary for Leadership */}
+        {(activeRole.id === 'founder' ||
+          activeRole.id === 'co_founder' ||
+          activeRole.id === 'bu_head') &&
+          teamTodayCheckins.length > 0 && (
+            <div className="mt-4 border-t border-slate-100 pt-3">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Team Checked In Today ({teamTodayCheckins.length})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {teamTodayCheckins.map((c) => (
+                  <span
+                    key={c.id}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] text-slate-700"
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        c.status === 'Active' ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    <strong className="font-medium text-slate-900">{c.userName}</strong>
+                    <span className="text-slate-400">
+                      {new Date(c.checkedInAt).toLocaleTimeString('en-IN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+      </div>
+
       <div className="rounded-xl border border-slate-200 bg-white shadow-2xs">
         <div className="border-b border-slate-200 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">
           Today&apos;s Queue ({scoped.length})
@@ -63,11 +229,16 @@ export const MyDayView: React.FC<{
             return (
               <div
                 key={task.id}
-                className="flex flex-col justify-between gap-3 px-5 py-3.5 sm:flex-row sm:items-center"
+                onClick={() => navigate(`/b/${activeBusiness.id}/tasks/${task.id}`)}
+                className="flex cursor-pointer flex-col justify-between gap-3 px-5 py-3.5 transition hover:bg-slate-50/80 sm:flex-row sm:items-center"
               >
                 <div className="flex items-start gap-3">
                   <button
-                    onClick={() => onToggleTask(task.id)}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleTask(task.id);
+                    }}
                     className="mt-0.5 text-slate-400 hover:text-emerald-600"
                     title="Toggle Done"
                   >
@@ -115,6 +286,7 @@ export const MyDayView: React.FC<{
                   >
                     {task.priority}
                   </span>
+                  <ExternalLink className="h-3.5 w-3.5 text-slate-300" />
                 </div>
               </div>
             );
