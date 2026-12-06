@@ -36,6 +36,11 @@ interface ContentScheduleModalProps {
   onSave: (item: ContentItem, isEdit: boolean) => void;
 }
 
+const getTodayDateStr = () => {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+
 export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
   open,
   editingItem,
@@ -52,7 +57,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
   const [fBizId, setFBizId] = useState<Exclude<BusinessId, 'all'>>('aurelia');
   const [fChannel, setFChannel] = useState<ContentItem['channel']>('Instagram');
   const [fFormat, setFFormat] = useState('Reel / Short');
-  const [fDate, setFDate] = useState('2026-12-05');
+  const [fDate, setFDate] = useState(getTodayDateStr);
   const [fStage, setFStage] = useState<ContentStage>('Scheduled');
   const [fOwner, setFOwner] = useState('Riya Kapoor');
 
@@ -75,7 +80,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       );
       setFChannel('Instagram');
       setFFormat('Reel / Short');
-      setFDate(prefillDate ?? '2026-12-05');
+      setFDate(prefillDate ?? getTodayDateStr());
       setFStage('Scheduled');
       setFOwner(team[0]?.name ?? 'Riya Kapoor');
     }

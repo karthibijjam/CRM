@@ -42,6 +42,16 @@ const MONTH_NAMES = [
   'December',
 ];
 
+const getLocalToday = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  const label = `${MONTH_NAMES[month].slice(0, 3)} ${day}`;
+  return { year, month, day, dateStr, label };
+};
+
 export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
   activeBusiness,
   businesses,
@@ -51,12 +61,13 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
   onUpdateContent,
   onSelectModule,
 }) => {
-  const [calYear, setCalYear] = useState(2026);
-  const [calMonth, setCalMonth] = useState(11); // December 2026
+  const today = getLocalToday();
+  const [calYear, setCalYear] = useState(today.year);
+  const [calMonth, setCalMonth] = useState(today.month);
   const [channelFilter, setChannelFilter] = useState<string>('All');
   const [modalOpen, setModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ContentItem | null>(null);
-  const [prefillDate, setPrefillDate] = useState<string>('2026-12-05');
+  const [prefillDate, setPrefillDate] = useState<string>(today.dateStr);
 
   const findBiz = (id: string) =>
     businesses.find((b) => b.id === id) ?? businesses[0];
@@ -118,7 +129,7 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
           <button
             onClick={() => {
               setEditingItem(null);
-              setPrefillDate('2026-12-05');
+              setPrefillDate(today.dateStr);
               setModalOpen(true);
             }}
             className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white shadow-sm hover:bg-slate-800"
@@ -163,12 +174,13 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
           <div className="flex items-center gap-2">
             <button
               onClick={() => {
-                setCalYear(2026);
-                setCalMonth(11);
+                const current = getLocalToday();
+                setCalYear(current.year);
+                setCalMonth(current.month);
               }}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
             >
-              Today (Dec 5)
+              Today ({today.label})
             </button>
             <div className="flex items-center rounded-lg border border-slate-200 bg-white">
               <button
@@ -212,7 +224,7 @@ export const MarketingCalendarView: React.FC<MarketingCalendarViewProps> = ({
             }
 
             const dateStr = formatCellDate(dayNum);
-            const isToday = dateStr === '2026-12-05';
+            const isToday = dateStr === today.dateStr;
             const dayItems = scopedItems.filter((i) => i.postDate === dateStr);
 
             return (

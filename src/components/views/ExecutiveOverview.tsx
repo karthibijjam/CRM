@@ -100,7 +100,7 @@ export const ExecutiveOverview: React.FC<ExecutiveOverviewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
           <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-700">
-            Period: Dec 2026 (MTD)
+            Period: {new Date().toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })} (MTD)
           </span>
           <span className="rounded-lg border border-slate-200 bg-white px-3 py-1.5">
             Headcount: <strong className="text-slate-900">{displayHeadcount}</strong>
