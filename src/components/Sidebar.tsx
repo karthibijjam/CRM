@@ -37,7 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const selectableBusinesses = activeRole.canSwitchAllBusinesses
     ? businesses
-    : businesses.filter((b) => b.id !== 'all');
+    : businesses.filter((b) => b.id === activeBusiness.id || b.id !== 'all');
+  const canSwitchStartup = activeRole.canSwitchAllBusinesses;
   const operatingCount = businesses.filter((b) => b.id !== 'all').length;
 
   return (
@@ -78,10 +79,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Multi-Business Context Switcher */}
       <div className="relative border-b border-slate-200 p-2.5">
         <button
-          onClick={() => setBizMenuOpen((v) => !v)}
-          className={`flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-left transition hover:border-slate-300 hover:bg-slate-100/70 ${
-            collapsed ? 'justify-center px-0' : ''
-          }`}
+          type="button"
+          onClick={() => canSwitchStartup && setBizMenuOpen((v) => !v)}
+          className={`flex w-full items-center justify-between rounded-lg border border-slate-200 bg-slate-50/80 px-2.5 py-2 text-left transition ${
+            canSwitchStartup ? 'hover:border-slate-300 hover:bg-slate-100/70' : 'cursor-default'
+          } ${collapsed ? 'justify-center px-0' : ''}`}
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <BusinessAvatar business={activeBusiness} size="sm" />
@@ -96,7 +98,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
           </div>
-          {!collapsed && <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />}
+          {!collapsed && canSwitchStartup && (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+          )}
         </button>
 
         {bizMenuOpen && (

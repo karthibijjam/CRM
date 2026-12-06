@@ -51,6 +51,7 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
   const post = contentItems.find((c) => c.id === postId);
 
   const [title, setTitle] = useState('');
+  const [serialNo, setSerialNo] = useState('');
   const [bizId, setBizId] = useState<Exclude<BusinessId, 'all'>>('all');
   const [channel, setChannel] = useState<ContentItem['channel']>('Instagram');
   const [format, setFormat] = useState('');
@@ -70,6 +71,7 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
   useEffect(() => {
     if (!post) return;
     setTitle(post.title);
+    setSerialNo(post.serialNo !== undefined ? String(post.serialNo) : '');
     setBizId(post.businessId);
     setChannel(post.channel);
     setFormat(post.format);
@@ -108,8 +110,13 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedSerial = serialNo.trim() ? Number(serialNo.trim()) : undefined;
     onUpdateContent({
       ...post,
+      serialNo:
+        parsedSerial !== undefined && !Number.isNaN(parsedSerial)
+          ? parsedSerial
+          : undefined,
       title: title.trim() || post.title,
       businessId: bizId,
       channel,
@@ -178,16 +185,31 @@ export const ContentPostDetailView: React.FC<ContentPostDetailViewProps> = ({
               </span>
             </div>
 
-            <div className="mt-3">
-              <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Post / Campaign Title
-              </label>
-              <input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base font-semibold text-slate-900 focus:border-slate-400 focus:outline-none"
-              />
+            <div className="mt-3 grid grid-cols-4 gap-3">
+              <div className="col-span-1">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Serial No.
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  value={serialNo}
+                  onChange={(e) => setSerialNo(e.target.value)}
+                  placeholder="#"
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base font-semibold text-slate-900 focus:border-slate-400 focus:outline-none"
+                />
+              </div>
+              <div className="col-span-3">
+                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Post / Campaign Title
+                </label>
+                <input
+                  required
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-base font-semibold text-slate-900 focus:border-slate-400 focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="mt-4">

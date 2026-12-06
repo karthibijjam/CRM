@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Navigate,
   Route,
@@ -41,20 +41,37 @@ import {
   ProductVaultView,
 } from './components/views/StrategyAndProductViews';
 import {
-  DbSyncStatus,
+  deleteTeamMember,
   fetchInitialCrmData,
   subscribeToCrmChanges,
+  SyncResult,
   syncAuditLog,
   syncBusiness,
   syncContentItem,
+  syncLead,
+  syncPayment,
+  syncProductVaultItem,
   syncRole,
   syncTask,
   syncTeamMember,
 } from './lib/crmRepository';
 import { ContentPlanningView } from './components/views/ContentPlanningView';
-import { ContentPostDetailView } from './components/views/ContentPostDetailView';
-import { MarketingCalendarView } from './components/views/MarketingCalendarView';
-import { AdminPanelView } from './components/views/AdminPanelView';
+
+const ContentPostDetailView = lazy(() =>
+  import('./components/views/ContentPostDetailView').then((m) => ({
+    default: m.ContentPostDetailView,
+  }))
+);
+const MarketingCalendarView = lazy(() =>
+  import('./components/views/MarketingCalendarView').then((m) => ({
+    default: m.MarketingCalendarView,
+  }))
+);
+const AdminPanelView = lazy(() =>
+  import('./components/views/AdminPanelView').then((m) => ({
+    default: m.AdminPanelView,
+  }))
+);
 
 const SESSION_KEY = 'strata_crm_user';
 
@@ -65,7 +82,11 @@ export function App() {
   const [currentUser, setCurrentUser] = useState<TeamNode | null>(() => {
     try {
       const saved = localStorage.getItem(SESSION_KEY);
-      return saved ? (JSON.parse(saved) as TeamNode) : null;
+      if (!saved) return null;
+      const parsed = JSON.parse(saved) as TeamNode;
+      // Strip any legacy cached password field
+      const { password: _omit, ...safeUser } = parsed;
+      return safeUser;
     } catch {
       return null;
     }
@@ -89,14 +110,13 @@ export function App() {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [contentItems, setContentItems] = useState<ContentItem[]>([]);
   const [products, setProducts] = useState<ProductVaultItem[]>([]);
-  const [dbStatus, setDbStatus] = useState<DbSyncStatus>('connecting');
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
     const loadFromSupabase = () => {
       fetchInitialCrmData().then((res) => {
         if (!active) return;
-        setDbStatus(res.status);
         if (res.businesses) {
           const hasPortfolio = res.businesses.some((b) => b.id === 'all');
           setBusinesses(
@@ -123,26 +143,52 @@ export function App() {
     };
   }, []);
 
-  // Derive activeBusinessId and activeModule from URL
   const pathParts = location.pathname.split('/').filter(Boolean);
   const isAdminRoute = pathParts[0] === 'admin';
   const urlBizId = pathParts[0] === 'b' ? pathParts[1] : undefined;
   const urlModuleSlug = pathParts[0] === 'b' ? pathParts[2] : undefined;
 
-  const activeBusinessId: BusinessId =
-    urlBizId && businesses.some((b) => b.id === urlBizId)
-      ? urlBizId
-      : lastBusinessId;
+  const isLockedToAssignedBiz =
+    Boolean(currentUser) &&
+    currentUser?.roleId !== 'founder' &&
+    currentUser?.businessId !== 'all';
 
-  const activeModule: ModuleId = isAdminRoute
-    ? 'admin'
-    : (urlModuleSlug && SLUG_TO_MODULE[urlModuleSlug]) || 'overview';
+  const activeBusinessId: BusinessId = isLockedToAssignedBiz
+    ? currentUser!.businessId
+    : urlBizId && businesses.some((b) => b.id === urlBizId)
+    ? urlBizId
+    : lastBusinessId;
+
+  const activeModule: ModuleId =
+    isAdminRoute && currentUser?.roleId === 'founder'
+      ? 'admin'
+      : (urlModuleSlug && SLUG_TO_MODULE[urlModuleSlug]) || 'overview';
 
   useEffect(() => {
+    if (!currentUser) return;
+    if (isLockedToAssignedBiz && urlBizId && urlBizId !== currentUser.businessId) {
+      navigate(getModulePath(currentUser.businessId, activeModule), {
+        replace: true,
+      });
+      return;
+    }
+    if (isAdminRoute && currentUser.roleId !== 'founder') {
+      navigate(getModulePath(activeBusinessId, 'overview'), { replace: true });
+      return;
+    }
     if (urlBizId && businesses.some((b) => b.id === urlBizId)) {
       setLastBusinessId(urlBizId);
     }
-  }, [urlBizId, businesses]);
+  }, [
+    urlBizId,
+    isAdminRoute,
+    businesses,
+    currentUser,
+    isLockedToAssignedBiz,
+    activeBusinessId,
+    activeModule,
+    navigate,
+  ]);
 
   const activeBusiness =
     businesses.find((b) => b.id === activeBusinessId) ?? businesses[0];
@@ -160,13 +206,23 @@ export function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  const reportIfError = (label: string, res: SyncResult) => {
+    if (!res.ok) {
+      setSyncError(`Failed to save ${label} to Supabase: ${res.error}`);
+    } else {
+      setSyncError(null);
+    }
+  };
+
   const handleLoginSuccess = (user: TeamNode) => {
-    setCurrentUser(user);
-    setActiveRoleId(user.roleId);
-    localStorage.setItem(SESSION_KEY, JSON.stringify(user));
-    const targetBiz = user.businessId || 'all';
+    const { password: _omit, ...safeUser } = user;
+    setCurrentUser(safeUser);
+    setActiveRoleId(safeUser.roleId);
+    localStorage.setItem(SESSION_KEY, JSON.stringify(safeUser));
+    const targetBiz = safeUser.businessId || 'all';
     setLastBusinessId(targetBiz);
-    navigate(getModulePath(targetBiz, 'overview'));
+    const roleObj = roles.find((r) => r.id === safeUser.roleId) ?? roles[0];
+    navigate(getModulePath(targetBiz, roleObj.allowedModules[0] ?? 'overview'));
   };
 
   const handleLogout = () => {
@@ -174,12 +230,12 @@ export function App() {
     localStorage.removeItem(SESSION_KEY);
   };
 
-  // Auth Gate — show LoginPage when not signed in
   if (!currentUser) {
-    return <LoginPage team={team} onLoginSuccess={handleLoginSuccess} />;
+    return <LoginPage onLoginSuccess={handleLoginSuccess} />;
   }
 
   const handleSelectBusiness = (id: BusinessId) => {
+    if (isLockedToAssignedBiz && id !== currentUser.businessId) return;
     setLastBusinessId(id);
     const targetModule = activeModule === 'admin' ? 'overview' : activeModule;
     navigate(getModulePath(id, targetModule));
@@ -189,8 +245,8 @@ export function App() {
     navigate(getModulePath(activeBusiness.id, modId));
   };
 
-  // Enforce RBAC when switching roles
   const handleSelectRole = (roleId: RoleId) => {
+    if (currentUser.roleId !== 'founder') return;
     const nextRole = roles.find((r) => r.id === roleId) ?? roles[0];
     setActiveRoleId(roleId);
 
@@ -207,27 +263,44 @@ export function App() {
     navigate(getModulePath(nextBiz, nextMod));
   };
 
-  const handleToggleTask = (id: string) => {
+  const handleToggleTask = async (id: string) => {
+    let targetTask: TaskItem | null = null;
     setTasks((prev) =>
       prev.map((t) => {
         if (t.id !== id) return t;
-        const updated: TaskItem = {
+        targetTask = {
           ...t,
           status: t.status === 'Done' ? 'In Progress' : 'Done',
         };
-        void syncTask(updated);
-        return updated;
+        return targetTask;
       })
     );
+    if (targetTask) {
+      reportIfError('task status', await syncTask(targetTask));
+    }
   };
 
-  const handleCreateTask = (newTask: TaskItem) => {
+  const handleCreateTask = async (newTask: TaskItem) => {
     setTasks((prev) => [newTask, ...prev]);
-    void syncTask(newTask);
+    reportIfError(`task "${newTask.title}"`, await syncTask(newTask));
   };
 
-  // Admin handlers
-  const handleLogAction = (action: string, target: string) => {
+  const handleAddLead = async (lead: LeadItem) => {
+    setLeads((prev) => [lead, ...prev]);
+    reportIfError(`lead "${lead.company}"`, await syncLead(lead));
+  };
+
+  const handleAddPayment = async (payment: PaymentRecord) => {
+    setPayments((prev) => [payment, ...prev]);
+    reportIfError(`payment "${payment.reference}"`, await syncPayment(payment));
+  };
+
+  const handleAddProduct = async (product: ProductVaultItem) => {
+    setProducts((prev) => [product, ...prev]);
+    reportIfError(`product "${product.name}"`, await syncProductVaultItem(product));
+  };
+
+  const handleLogAction = async (action: string, target: string) => {
     const entry: AuditLogEntry = {
       id: `aud-${Date.now()}`,
       timestamp: 'Just now',
@@ -236,30 +309,38 @@ export function App() {
       target,
     };
     setAuditLogs((prev) => [entry, ...prev]);
-    void syncAuditLog(entry);
+    await syncAuditLog(entry);
   };
 
-  const handleAddBusiness = (biz: BusinessUnit) => {
+  const handleAddBusiness = async (biz: BusinessUnit) => {
     setBusinesses((prev) => [...prev, biz]);
-    void syncBusiness(biz);
+    reportIfError(`startup "${biz.name}"`, await syncBusiness(biz));
   };
 
-  const handleUpdateBusiness = (updated: BusinessUnit) => {
+  const handleUpdateBusiness = async (updated: BusinessUnit) => {
     setBusinesses((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
-    void syncBusiness(updated);
+    reportIfError(`startup "${updated.name}"`, await syncBusiness(updated));
   };
 
-  const handleAddUser = (user: TeamNode) => {
-    setTeam((prev) => [...prev, user]);
-    void syncTeamMember(user);
+  const handleAddUser = async (user: TeamNode) => {
+    const { password: _omit, ...safeUser } = user;
+    setTeam((prev) => [...prev, safeUser]);
+    reportIfError(`user "${user.name}"`, await syncTeamMember(user));
   };
 
-  const handleUpdateUser = (updated: TeamNode) => {
-    setTeam((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-    void syncTeamMember(updated);
+  const handleUpdateUser = async (updated: TeamNode) => {
+    const { password: _omit, ...safeUser } = updated;
+    setTeam((prev) => prev.map((u) => (u.id === updated.id ? safeUser : u)));
+    reportIfError(`user "${updated.name}"`, await syncTeamMember(updated));
   };
 
-  const handleToggleRoleModule = (roleId: RoleId, moduleId: ModuleId) => {
+  const handleDeleteUser = async (userId: string) => {
+    setTeam((prev) => prev.filter((u) => u.id !== userId));
+    reportIfError('user removal', await deleteTeamMember(userId));
+  };
+
+  const handleToggleRoleModule = async (roleId: RoleId, moduleId: ModuleId) => {
+    let updatedRole: RoleDefinition | null = null;
     setRoles((prev) =>
       prev.map((r) => {
         if (r.id !== roleId) return r;
@@ -267,27 +348,44 @@ export function App() {
         const allowedModules = exists
           ? r.allowedModules.filter((m) => m !== moduleId)
           : [...r.allowedModules, moduleId];
-        const nextRole = { ...r, allowedModules };
-        void syncRole(nextRole);
-        return nextRole;
+        updatedRole = { ...r, allowedModules };
+        return updatedRole;
       })
     );
-    handleLogAction(`Toggled module ${moduleId}`, `Role: ${roleId}`);
+    if (updatedRole) {
+      reportIfError(`role "${roleId}"`, await syncRole(updatedRole));
+    }
+    void handleLogAction(`Toggled module ${moduleId}`, `Role: ${roleId}`);
   };
 
-  const handleToggleRoleFlag = (
+  const handleToggleRoleFlag = async (
     roleId: RoleId,
     flag: 'canViewFinancials' | 'canDelegateTasks' | 'canSwitchAllBusinesses'
   ) => {
+    let updatedRole: RoleDefinition | null = null;
     setRoles((prev) =>
       prev.map((r) => {
         if (r.id !== roleId) return r;
-        const nextRole = { ...r, [flag]: !r[flag] };
-        void syncRole(nextRole);
-        return nextRole;
+        updatedRole = { ...r, [flag]: !r[flag] };
+        return updatedRole;
       })
     );
-    handleLogAction(`Updated ${flag}`, `Role: ${roleId}`);
+    if (updatedRole) {
+      reportIfError(`role "${roleId}"`, await syncRole(updatedRole));
+    }
+    void handleLogAction(`Updated ${flag}`, `Role: ${roleId}`);
+  };
+
+  const handleAddContent = async (item: ContentItem) => {
+    setContentItems((prev) => [item, ...prev]);
+    reportIfError(`content "${item.title}"`, await syncContentItem(item));
+  };
+
+  const handleUpdateContent = async (updated: ContentItem) => {
+    setContentItems((prev) =>
+      prev.map((c) => (c.id === updated.id ? updated : c))
+    );
+    reportIfError(`content "${updated.title}"`, await syncContentItem(updated));
   };
 
   const renderBusinessModule = () => {
@@ -324,6 +422,7 @@ export function App() {
             businesses={businesses}
             activeBusiness={activeBusiness}
             products={products}
+            onAddProduct={handleAddProduct}
           />
         );
       case 'gtm':
@@ -333,7 +432,9 @@ export function App() {
           <LeadsView
             businesses={businesses}
             activeBusiness={activeBusiness}
+            team={team}
             leads={leads}
+            onAddLead={handleAddLead}
           />
         );
       case 'content_planning':
@@ -344,16 +445,8 @@ export function App() {
             team={team}
             currentUserName={currentUser.name}
             contentItems={contentItems}
-            onAddContent={(item) => {
-              setContentItems((prev) => [item, ...prev]);
-              void syncContentItem(item);
-            }}
-            onUpdateContent={(updated) => {
-              setContentItems((prev) =>
-                prev.map((c) => (c.id === updated.id ? updated : c))
-              );
-              void syncContentItem(updated);
-            }}
+            onAddContent={handleAddContent}
+            onUpdateContent={handleUpdateContent}
             onSelectModule={handleSelectModule}
           />
         );
@@ -365,16 +458,8 @@ export function App() {
             team={team}
             currentUserName={currentUser.name}
             contentItems={contentItems}
-            onAddContent={(item) => {
-              setContentItems((prev) => [item, ...prev]);
-              void syncContentItem(item);
-            }}
-            onUpdateContent={(updated) => {
-              setContentItems((prev) =>
-                prev.map((c) => (c.id === updated.id ? updated : c))
-              );
-              void syncContentItem(updated);
-            }}
+            onAddContent={handleAddContent}
+            onUpdateContent={handleUpdateContent}
             onSelectModule={handleSelectModule}
           />
         );
@@ -385,6 +470,7 @@ export function App() {
             activeBusiness={activeBusiness}
             activeRole={activeRole}
             payments={payments}
+            onAddPayment={handleAddPayment}
           />
         );
       case 'pnl':
@@ -405,7 +491,7 @@ export function App() {
           />
         );
       default:
-        return <Navigate to="/b/all/overview" replace />;
+        return <Navigate to={`/b/${activeBusiness.id}/overview`} replace />;
     }
   };
 
@@ -425,11 +511,9 @@ export function App() {
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <TopBar
           roles={roles}
-          activeBusiness={activeBusiness}
-          activeModule={activeModule}
           activeRole={activeRole}
           currentUser={currentUser}
-          dbStatus={dbStatus}
+          auditLogs={auditLogs}
           onSelectRole={handleSelectRole}
           onOpenCommandPalette={() => setCommandOpen(true)}
           onQuickCreateTask={() => setTaskModalOpen(true)}
@@ -438,48 +522,69 @@ export function App() {
 
         <main className="flex-1 overflow-y-auto p-5 lg:p-7">
           <div className="mx-auto max-w-7xl">
-            <Routes>
-              <Route path="/" element={<Navigate to="/b/all/overview" replace />} />
-              <Route path="/b/:businessId" element={<Navigate to="overview" replace />} />
-              <Route
-                path="/b/:businessId/content-planning/:postId"
-                element={
-                  <ContentPostDetailView
-                    businesses={businesses}
-                    team={team}
-                    contentItems={contentItems}
-                    onUpdateContent={(updated) => {
-                      setContentItems((prev) =>
-                        prev.map((c) => (c.id === updated.id ? updated : c))
-                      );
-                      void syncContentItem(updated);
-                    }}
-                  />
-                }
-              />
-              <Route path="/b/:businessId/:moduleSlug" element={renderBusinessModule()} />
-              <Route path="/admin" element={<Navigate to="/admin/startups" replace />} />
-              <Route
-                path="/admin/:adminTab"
-                element={
-                  <AdminPanelView
-                    businesses={businesses}
-                    roles={roles}
-                    team={team}
-                    auditLogs={auditLogs}
-                    activeRole={activeRole}
-                    onAddBusiness={handleAddBusiness}
-                    onUpdateBusiness={handleUpdateBusiness}
-                    onAddUser={handleAddUser}
-                    onUpdateUser={handleUpdateUser}
-                    onToggleRoleModule={handleToggleRoleModule}
-                    onToggleRoleFlag={handleToggleRoleFlag}
-                    onLogAction={handleLogAction}
-                  />
-                }
-              />
-              <Route path="*" element={<Navigate to="/b/all/overview" replace />} />
-            </Routes>
+            {syncError && (
+              <div className="mb-4 flex items-center justify-between rounded-xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800">
+                <span>{syncError}</span>
+                <button
+                  onClick={() => setSyncError(null)}
+                  className="ml-4 font-semibold underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-xs text-slate-400">
+                  Loading module...
+                </div>
+              }
+            >
+              <Routes>
+                <Route
+                  path="/"
+                  element={<Navigate to={`/b/${activeBusiness.id}/overview`} replace />}
+                />
+                <Route path="/b/:businessId" element={<Navigate to="overview" replace />} />
+                <Route
+                  path="/b/:businessId/content-planning/:postId"
+                  element={
+                    <ContentPostDetailView
+                      businesses={businesses}
+                      team={team}
+                      contentItems={contentItems}
+                      onUpdateContent={handleUpdateContent}
+                    />
+                  }
+                />
+                <Route path="/b/:businessId/:moduleSlug" element={renderBusinessModule()} />
+                <Route path="/admin" element={<Navigate to="/admin/startups" replace />} />
+                <Route
+                  path="/admin/:adminTab"
+                  element={
+                    <AdminPanelView
+                      businesses={businesses}
+                      roles={roles}
+                      team={team}
+                      auditLogs={auditLogs}
+                      activeRole={activeRole}
+                      onAddBusiness={handleAddBusiness}
+                      onUpdateBusiness={handleUpdateBusiness}
+                      onAddUser={handleAddUser}
+                      onUpdateUser={handleUpdateUser}
+                      onDeleteUser={handleDeleteUser}
+                      onToggleRoleModule={handleToggleRoleModule}
+                      onToggleRoleFlag={handleToggleRoleFlag}
+                      onLogAction={handleLogAction}
+                    />
+                  }
+                />
+                <Route
+                  path="*"
+                  element={<Navigate to={`/b/${activeBusiness.id}/overview`} replace />}
+                />
+              </Routes>
+            </Suspense>
           </div>
         </main>
       </div>
@@ -488,6 +593,7 @@ export function App() {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         businesses={businesses}
+        activeBusiness={activeBusiness}
         activeRole={activeRole}
         onSelectBusiness={handleSelectBusiness}
         onSelectModule={handleSelectModule}

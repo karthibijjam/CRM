@@ -9,7 +9,6 @@ create table if not exists public.businesses (
   sector text not null,
   tagline text not null default '',
   status text not null default 'Active',
-  accent_color text not null default 'indigo',
   logo_url text null,
   badge_class text not null default 'bg-indigo-50 text-indigo-700 border-indigo-200',
   dot_class text not null default 'bg-indigo-500',
@@ -173,9 +172,9 @@ create policy "Allow full access to product_vault" on public.product_vault for a
 create policy "Allow full access to audit_logs" on public.audit_logs for all to anon, authenticated using (true) with check (true);
 
 -- Seed Portfolio Root ONLY (no fake companies or fake employees)
-insert into public.businesses (id, name, short_name, sector, tagline, status, accent_color, badge_class, dot_class, headcount, monthly_revenue, monthly_expense, gross_margin_pct, active_leads, payments_collected_mtd, context_labels)
+insert into public.businesses (id, name, short_name, sector, tagline, status, badge_class, dot_class, headcount, monthly_revenue, monthly_expense, gross_margin_pct, active_leads, payments_collected_mtd, context_labels)
 values
-  ('all', 'All Businesses (Group)', 'Group Portfolio', 'Portfolio', 'Consolidated Founder Command across your operating companies', 'Active', 'slate', 'bg-slate-900 text-white border-slate-800', 'bg-slate-900', 0, 0, 0, 0, 0, 0, '{"leadEntity":"Cross-Portfolio Leads","productEntity":"SKUs & SaaS Modules","gtmFocus":"Multi-Market Expansion","marketingChannel":"Omnichannel Attribution","revenueMetric":"Consolidated Revenue"}'::jsonb)
+  ('all', 'All Businesses (Group)', 'Group Portfolio', 'Portfolio', 'Consolidated Founder Command across your operating companies', 'Active', 'bg-slate-900 text-white border-slate-800', 'bg-slate-900', 0, 0, 0, 0, 0, 0, '{"leadEntity":"Cross-Portfolio Leads","productEntity":"SKUs & SaaS Modules","gtmFocus":"Multi-Market Expansion","marketingChannel":"Omnichannel Attribution","revenueMetric":"Consolidated Revenue"}'::jsonb)
 on conflict (id) do nothing;
 
 -- Seed Roles

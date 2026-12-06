@@ -1,16 +1,12 @@
-import React from 'react';
-import { Bell, Command, Database, LogOut, Plus, Shield, Sparkles } from 'lucide-react';
-import { NAV_ITEMS } from '../config/navigation';
-import { DbSyncStatus } from '../lib/crmRepository';
-import { BusinessUnit, ModuleId, RoleDefinition, RoleId, TeamNode } from '../types/crm';
+import React, { useState } from 'react';
+import { Bell, Command, LogOut, Plus, Shield } from 'lucide-react';
+import { AuditLogEntry, RoleDefinition, RoleId, TeamNode } from '../types/crm';
 
 interface TopBarProps {
   roles: RoleDefinition[];
-  activeBusiness: BusinessUnit;
-  activeModule: ModuleId;
   activeRole: RoleDefinition;
   currentUser: TeamNode;
-  dbStatus: DbSyncStatus;
+  auditLogs: AuditLogEntry[];
   onSelectRole: (roleId: RoleId) => void;
   onOpenCommandPalette: () => void;
   onQuickCreateTask: () => void;
@@ -19,57 +15,20 @@ interface TopBarProps {
 
 export const TopBar: React.FC<TopBarProps> = ({
   roles,
-  activeBusiness,
-  activeModule,
   activeRole,
   currentUser,
-  dbStatus,
+  auditLogs,
   onSelectRole,
   onOpenCommandPalette,
   onQuickCreateTask,
   onLogout,
 }) => {
-  const currentNav = NAV_ITEMS.find((n) => n.id === activeModule);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const isFounder = currentUser.roleId === 'founder';
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
-      {/* Left: Breadcrumb & Dynamic Context Badge */}
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="flex items-center gap-2 text-sm">
-          <span className="font-medium text-slate-500">{activeBusiness.shortName}</span>
-          <span className="text-slate-300">/</span>
-          <span className="font-semibold text-slate-900">{currentNav?.label}</span>
-        </div>
-
-        <span
-          className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium sm:inline-flex ${activeBusiness.badgeClass}`}
-        >
-          <Sparkles className="h-3 w-3" />
-          {activeBusiness.sector} Context
-        </span>
-      </div>
-
-      {/* Right: DB Status, Command Search, Role Simulator, Quick Action */}
+    <header className="flex h-14 shrink-0 items-center justify-end border-b border-slate-200 bg-white px-5">
       <div className="flex items-center gap-2.5">
-        <span
-          title="Supabase Connection Status"
-          className={`hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium xl:inline-flex ${
-            dbStatus === 'connected'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-              : dbStatus === 'schema_pending'
-              ? 'border-amber-200 bg-amber-50 text-amber-800'
-              : 'border-slate-200 bg-slate-50 text-slate-500'
-          }`}
-        >
-          <Database className="h-3 w-3" />
-          {dbStatus === 'connected'
-            ? 'Supabase Live'
-            : dbStatus === 'schema_pending'
-            ? 'Supabase: Run SQL'
-            : dbStatus === 'connecting'
-            ? 'Connecting...'
-            : 'Offline Mode'}
-        </span>
         <button
           onClick={onOpenCommandPalette}
           className="hidden items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-500 transition hover:border-slate-300 hover:bg-white md:flex"
@@ -81,22 +40,24 @@ export const TopBar: React.FC<TopBarProps> = ({
           </kbd>
         </button>
 
-        {/* Multi-Level Role Switcher */}
-        <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs">
-          <Shield className="h-3.5 w-3.5 text-indigo-600" />
-          <span className="hidden text-slate-400 lg:inline">View as:</span>
-          <select
-            value={activeRole.id}
-            onChange={(e) => onSelectRole(e.target.value as RoleId)}
-            className="cursor-pointer bg-transparent font-medium text-slate-800 focus:outline-none"
-          >
-            {roles.map((role) => (
-              <option key={role.id} value={role.id}>
-                {role.title}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Multi-Level Role Simulator (Founder Only) */}
+        {isFounder && (
+          <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs">
+            <Shield className="h-3.5 w-3.5 text-indigo-600" />
+            <span className="hidden text-slate-400 lg:inline">View as:</span>
+            <select
+              value={activeRole.id}
+              onChange={(e) => onSelectRole(e.target.value as RoleId)}
+              className="cursor-pointer bg-transparent font-medium text-slate-800 focus:outline-none"
+            >
+              {roles.map((role) => (
+                <option key={role.id} value={role.id}>
+                  {role.title}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         {activeRole.canDelegateTasks && (
           <button
@@ -117,12 +78,48 @@ export const TopBar: React.FC<TopBarProps> = ({
           <span className="hidden md:inline">Sign Out</span>
         </button>
 
-        <button
-          title="Notifications"
-          className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-        >
-          <Bell className="h-4 w-4" />
-        </button>
+        {/* Notifications Popover */}
+        <div className="relative">
+          <button
+            title="Recent Activity & Notifications"
+            onClick={() => setNotifOpen((v) => !v)}
+            className="relative flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+          >
+            <Bell className="h-4 w-4" />
+            {auditLogs.length > 0 && (
+              <span className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-indigo-500" />
+            )}
+          </button>
+
+          {notifOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-20"
+                onClick={() => setNotifOpen(false)}
+              />
+              <div className="absolute right-0 top-10 z-30 w-80 rounded-xl border border-slate-200 bg-white shadow-xl">
+                <div className="border-b border-slate-100 px-4 py-2.5 text-xs font-semibold text-slate-900">
+                  Recent Workspace Activity
+                </div>
+                <div className="max-h-64 divide-y divide-slate-100 overflow-y-auto">
+                  {auditLogs.slice(0, 8).map((log) => (
+                    <div key={log.id} className="px-4 py-2.5 text-xs">
+                      <div className="font-medium text-slate-800">{log.action}</div>
+                      <div className="text-[11px] text-slate-500">
+                        {log.target} · {log.actor}
+                      </div>
+                    </div>
+                  ))}
+                  {auditLogs.length === 0 && (
+                    <div className="px-4 py-6 text-center text-xs text-slate-400">
+                      No recent activity yet.
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
       </div>
     </header>
   );

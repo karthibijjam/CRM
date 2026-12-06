@@ -7,7 +7,6 @@ export const PORTFOLIO_ROOT: BusinessUnit = {
   sector: 'Portfolio',
   tagline: 'Consolidated Founder Command across your operating companies',
   status: 'Active',
-  accentColor: 'slate',
   badgeClass: 'bg-slate-900 text-white border-slate-800',
   dotClass: 'bg-slate-900',
   headcount: 0,

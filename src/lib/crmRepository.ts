@@ -13,6 +13,53 @@ import {
 
 export type DbSyncStatus = 'connecting' | 'connected' | 'schema_pending' | 'error';
 
+export interface SyncResult {
+  ok: boolean;
+  error?: string;
+}
+
+let activeWrites = 0;
+let lastWriteAt = 0;
+
+function beginWrite() {
+  activeWrites += 1;
+  lastWriteAt = Date.now();
+}
+
+function endWrite() {
+  activeWrites = Math.max(0, activeWrites - 1);
+  lastWriteAt = Date.now();
+}
+
+export function isLocalWriteActive(): boolean {
+  return activeWrites > 0 || Date.now() - lastWriteAt < 1500;
+}
+
+export async function verifyCrmLogin(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; user?: TeamNode; error?: string }> {
+  try {
+    const { data, error } = await supabase.rpc('verify_crm_login', {
+      p_email: email.trim(),
+      p_password: password,
+    });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    const res = data as { ok: boolean; user?: TeamNode; error?: string } | null;
+    if (!res || !res.ok || !res.user) {
+      return { ok: false, error: res?.error || 'Invalid credentials.' };
+    }
+    return { ok: true, user: res.user };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to reach server.',
+    };
+  }
+}
+
 export async function fetchInitialCrmData(): Promise<{
   status: DbSyncStatus;
   businesses?: BusinessUnit[];
@@ -30,7 +77,11 @@ export async function fetchInitialCrmData(): Promise<{
       await Promise.all([
         supabase.from('businesses').select('*'),
         supabase.from('roles').select('*'),
-        supabase.from('team_members').select('*'),
+        supabase
+          .from('team_members')
+          .select(
+            'id, name, email, role_title, role_id, business_id, reports_to, level, active_tasks, status'
+          ),
         supabase.from('tasks').select('*'),
         supabase.from('leads').select('*'),
         supabase.from('payments').select('*'),
@@ -43,7 +94,6 @@ export async function fetchInitialCrmData(): Promise<{
           .limit(30),
       ]);
 
-    // If businesses table doesn't exist yet (404 / PGRST205 / 42P01), schema is pending
     if (bRes.error) {
       const code = bRes.error.code ?? '';
       if (
@@ -67,7 +117,6 @@ export async function fetchInitialCrmData(): Promise<{
               sector: r.sector,
               tagline: r.tagline,
               status: r.status,
-              accentColor: r.accent_color,
               logoUrl: r.logo_url ?? undefined,
               badgeClass: r.badge_class,
               dotClass: r.dot_class,
@@ -98,7 +147,6 @@ export async function fetchInitialCrmData(): Promise<{
             id: u.id,
             name: u.name,
             email: u.email,
-            password: u.password ?? undefined,
             roleTitle: u.role_title,
             roleId: u.role_id,
             businessId: u.business_id,
@@ -154,6 +202,7 @@ export async function fetchInitialCrmData(): Promise<{
       contentItems: contentRes.data
         ? contentRes.data.map((c) => ({
             id: c.id,
+            serialNo: c.serial_no ?? undefined,
             title: c.title,
             businessId: c.business_id,
             channel: c.channel,
@@ -187,120 +236,201 @@ export async function fetchInitialCrmData(): Promise<{
         : undefined,
       auditLogs: audRes.data
         ? audRes.data.map((a) => ({
-              id: a.id,
-              timestamp: a.timestamp,
-              actor: a.actor,
-              action: a.action,
-              target: a.target,
-            }))
-          : undefined,
+            id: a.id,
+            timestamp: a.timestamp,
+            actor: a.actor,
+            action: a.action,
+            target: a.target,
+          }))
+        : undefined,
     };
   } catch {
     return { status: 'error' };
   }
 }
 
-export async function syncBusiness(b: BusinessUnit) {
-  const payload = {
-    id: b.id,
-    name: b.name,
-    short_name: b.shortName,
-    sector: b.sector,
-    tagline: b.tagline,
-    status: b.status ?? 'Active',
-    accent_color: b.accentColor,
-    logo_url: b.logoUrl ?? null,
-    badge_class: b.badgeClass,
-    dot_class: b.dotClass,
-    headcount: b.headcount,
-    monthly_revenue: b.monthlyRevenue,
-    monthly_expense: b.monthlyExpense,
-    gross_margin_pct: b.grossMarginPct,
-    active_leads: b.activeLeads,
-    payments_collected_mtd: b.paymentsCollectedMTD,
-    context_labels: b.contextLabels,
-  };
+export async function syncBusiness(b: BusinessUnit): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const payload = {
+      id: b.id,
+      name: b.name,
+      short_name: b.shortName,
+      sector: b.sector,
+      tagline: b.tagline,
+      status: b.status ?? 'Active',
+      logo_url: b.logoUrl ?? null,
+      badge_class: b.badgeClass,
+      dot_class: b.dotClass,
+      headcount: b.headcount,
+      monthly_revenue: b.monthlyRevenue,
+      monthly_expense: b.monthlyExpense,
+      gross_margin_pct: b.grossMarginPct,
+      active_leads: b.activeLeads,
+      payments_collected_mtd: b.paymentsCollectedMTD,
+      context_labels: b.contextLabels,
+    };
 
-  const { error } = await supabase.from('businesses').upsert(payload);
-  if (error) {
-    console.error('Supabase syncBusiness error:', error.message);
-    if (error.message.includes('logo_url')) {
-      const { logo_url: _omit, ...fallback } = payload;
-      await supabase.from('businesses').upsert(fallback);
+    const { error } = await supabase.from('businesses').upsert(payload);
+    if (error) {
+      if (error.message.includes('logo_url')) {
+        const { logo_url: _omit, ...fallback } = payload;
+        const retry = await supabase.from('businesses').upsert(fallback);
+        if (retry.error) return { ok: false, error: retry.error.message };
+        return { ok: true };
+      }
+      return { ok: false, error: error.message };
     }
+    return { ok: true };
+  } finally {
+    endWrite();
   }
 }
 
-export async function syncTeamMember(u: TeamNode) {
-  await supabase.from('team_members').upsert({
-    id: u.id,
-    name: u.name,
-    email: u.email,
-    password: u.password ?? null,
-    role_title: u.roleTitle,
-    role_id: u.roleId,
-    business_id: u.businessId,
-    reports_to: u.reportsTo,
-    level: u.level,
-    active_tasks: u.activeTasks,
-    status: u.status,
-  });
+export async function syncTeamMember(u: TeamNode): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const payload: Record<string, unknown> = {
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role_title: u.roleTitle,
+      role_id: u.roleId,
+      business_id: u.businessId,
+      reports_to: u.reportsTo,
+      level: u.level,
+      active_tasks: u.activeTasks,
+      status: u.status,
+    };
+    if (u.password !== undefined && u.password !== '') {
+      payload.password = u.password;
+    }
+    const { error } = await supabase.from('team_members').upsert(payload);
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
 }
 
-export async function syncRole(r: RoleDefinition) {
-  await supabase.from('roles').upsert({
-    id: r.id,
-    title: r.title,
-    level: r.level,
-    scope: r.scope,
-    allowed_modules: r.allowedModules,
-    can_view_financials: r.canViewFinancials,
-    can_delegate_tasks: r.canDelegateTasks,
-    can_switch_all_businesses: r.canSwitchAllBusinesses,
-  });
+export async function deleteTeamMember(id: string): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('team_members').delete().eq('id', id);
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
 }
 
-export async function syncTask(t: TaskItem) {
-  await supabase.from('tasks').upsert({
-    id: t.id,
-    title: t.title,
-    business_id: t.businessId,
-    module: t.module,
-    assignee: t.assignee,
-    assignee_role: t.assigneeRole,
-    due_time: t.dueTime,
-    priority: t.priority,
-    status: t.status,
-    delegated_by_founder: Boolean(t.delegatedByFounder),
-  });
+export async function syncRole(r: RoleDefinition): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('roles').upsert({
+      id: r.id,
+      title: r.title,
+      level: r.level,
+      scope: r.scope,
+      allowed_modules: r.allowedModules,
+      can_view_financials: r.canViewFinancials,
+      can_delegate_tasks: r.canDelegateTasks,
+      can_switch_all_businesses: r.canSwitchAllBusinesses,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
 }
 
-export async function syncContentItem(c: ContentItem) {
-  const fullPayload = {
-    id: c.id,
-    title: c.title,
-    business_id: c.businessId,
-    channel: c.channel,
-    format: c.format,
-    post_date: c.postDate,
-    stage: c.stage,
-    owner: c.owner,
-    assigned_to: c.assignedTo ?? null,
-    draft_body: c.draftBody ?? null,
-    brief_notes: c.briefNotes ?? null,
-    asset_url: c.assetUrl ?? null,
-    review_date: c.reviewDate ?? null,
-    reviewer: c.reviewer ?? null,
-    review_status: c.reviewStatus ?? 'Pending',
-    review_notes: c.reviewNotes ?? null,
-  };
+export async function syncTask(t: TaskItem): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('tasks').upsert({
+      id: t.id,
+      title: t.title,
+      business_id: t.businessId,
+      module: t.module,
+      assignee: t.assignee,
+      assignee_role: t.assigneeRole,
+      due_time: t.dueTime,
+      priority: t.priority,
+      status: t.status,
+      delegated_by_founder: Boolean(t.delegatedByFounder),
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
 
-  const { error } = await supabase.from('content_items').upsert(fullPayload);
-  if (error) {
-    console.error('Supabase syncContentItem error:', error.message);
-    // Fallback to base columns if extended columns migration hasn't been run yet
-    await supabase.from('content_items').upsert({
+export async function syncLead(l: LeadItem): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('leads').upsert({
+      id: l.id,
+      name: l.name,
+      company: l.company,
+      business_id: l.businessId,
+      stage: l.stage,
+      value: l.value,
+      source: l.source,
+      owner: l.owner,
+      score: l.score,
+      last_touch: l.lastTouch,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncPayment(p: PaymentRecord): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('payments').upsert({
+      id: p.id,
+      reference: p.reference,
+      customer: p.customer,
+      business_id: p.businessId,
+      amount: p.amount,
+      method: p.method,
+      status: p.status,
+      date: p.date,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncProductVaultItem(
+  p: ProductVaultItem
+): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('product_vault').upsert({
+      id: p.id,
+      sku_or_code: p.skuOrCode,
+      name: p.name,
+      business_id: p.businessId,
+      category: p.category,
+      unit_price: p.unitPrice,
+      unit_cost: p.unitCost,
+      margin_pct: p.marginPct,
+      status: p.status,
+      spec_summary: p.specSummary,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
+}
+
+export async function syncContentItem(c: ContentItem): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const fullPayload = {
       id: c.id,
+      serial_no: c.serialNo ?? null,
       title: c.title,
       business_id: c.businessId,
       channel: c.channel,
@@ -308,33 +438,75 @@ export async function syncContentItem(c: ContentItem) {
       post_date: c.postDate,
       stage: c.stage,
       owner: c.owner,
-    });
+      assigned_to: c.assignedTo ?? null,
+      draft_body: c.draftBody ?? null,
+      brief_notes: c.briefNotes ?? null,
+      asset_url: c.assetUrl ?? null,
+      review_date: c.reviewDate ?? null,
+      reviewer: c.reviewer ?? null,
+      review_status: c.reviewStatus ?? 'Pending',
+      review_notes: c.reviewNotes ?? null,
+    };
+
+    const { error } = await supabase.from('content_items').upsert(fullPayload);
+    if (error) {
+      const retry = await supabase.from('content_items').upsert({
+        id: c.id,
+        title: c.title,
+        business_id: c.businessId,
+        channel: c.channel,
+        format: c.format,
+        post_date: c.postDate,
+        stage: c.stage,
+        owner: c.owner,
+      });
+      return retry.error ? { ok: false, error: retry.error.message } : { ok: true };
+    }
+    return { ok: true };
+  } finally {
+    endWrite();
   }
 }
 
-export async function syncAuditLog(a: AuditLogEntry) {
-  await supabase.from('audit_logs').insert({
-    id: a.id,
-    timestamp: a.timestamp,
-    actor: a.actor,
-    action: a.action,
-    target: a.target,
-  });
+export async function syncAuditLog(a: AuditLogEntry): Promise<SyncResult> {
+  beginWrite();
+  try {
+    const { error } = await supabase.from('audit_logs').insert({
+      id: a.id,
+      timestamp: a.timestamp,
+      actor: a.actor,
+      action: a.action,
+      target: a.target,
+    });
+    return error ? { ok: false, error: error.message } : { ok: true };
+  } finally {
+    endWrite();
+  }
 }
 
 export function subscribeToCrmChanges(onRemoteChange: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const scheduleSync = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (isLocalWriteActive()) {
+        scheduleSync();
+        return;
+      }
+      onRemoteChange();
+    }, 1000);
+  };
+
   const channel = supabase
     .channel('strata-crm-realtime')
-    .on(
-      'postgres_changes',
-      { event: '*', schema: 'public' },
-      () => {
-        onRemoteChange();
-      }
-    )
+    .on('postgres_changes', { event: '*', schema: 'public' }, () => {
+      scheduleSync();
+    })
     .subscribe();
 
   return () => {
+    if (timer) clearTimeout(timer);
     void supabase.removeChannel(channel);
   };
 }

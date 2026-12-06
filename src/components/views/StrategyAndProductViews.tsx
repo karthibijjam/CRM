@@ -1,6 +1,6 @@
-import React from 'react';
-import { FlaskConical, Rocket } from 'lucide-react';
-import { BusinessUnit, ProductVaultItem } from '../../types/crm';
+import React, { useState } from 'react';
+import { FlaskConical, Plus, Rocket, X } from 'lucide-react';
+import { BusinessId, BusinessUnit, ProductVaultItem } from '../../types/crm';
 
 export const ProductResearchView: React.FC<{ activeBusiness: BusinessUnit }> = ({
   activeBusiness,
@@ -52,20 +52,79 @@ export const ProductVaultView: React.FC<{
   businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
   products: ProductVaultItem[];
-}> = ({ businesses, activeBusiness, products }) => {
+  onAddProduct: (product: ProductVaultItem) => void;
+}> = ({ businesses, activeBusiness, products, onAddProduct }) => {
+  const [modalOpen, setModalOpen] = useState(false);
+  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
+
+  const [sku, setSku] = useState('');
+  const [name, setName] = useState('');
+  const [bizId, setBizId] = useState<Exclude<BusinessId, 'all'>>(
+    activeBusiness.id === 'all' ? operatingCompanies[0]?.id ?? 'all' : activeBusiness.id
+  );
+  const [category, setCategory] = useState('SKU');
+  const [price, setPrice] = useState('0');
+  const [cost, setCost] = useState('0');
+  const [status, setStatus] = useState<ProductVaultItem['status']>('Active');
+  const [spec, setSpec] = useState('');
+
   const scoped =
     activeBusiness.id === 'all'
       ? products
       : products.filter((p) => p.businessId === activeBusiness.id);
 
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    const uPrice = Number(price) || 0;
+    const uCost = Number(cost) || 0;
+    const marginPct =
+      uPrice > 0 ? Number((((uPrice - uCost) / uPrice) * 100).toFixed(1)) : 0;
+
+    onAddProduct({
+      id: `pv-${Date.now()}`,
+      skuOrCode: sku.trim() || `SKU-${Date.now().toString().slice(-4)}`,
+      name: name.trim(),
+      businessId: bizId,
+      category: category.trim() || 'SKU',
+      unitPrice: uPrice,
+      unitCost: uCost,
+      marginPct,
+      status,
+      specSummary: spec.trim() || 'Standard specification',
+    });
+    setSku('');
+    setName('');
+    setPrice('0');
+    setCost('0');
+    setSpec('');
+    setModalOpen(false);
+  };
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">Product Data Vault</h1>
-        <p className="text-sm text-slate-500">
-          Master repository: {activeBusiness.contextLabels.productEntity}
-        </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">Product Data Vault</h1>
+          <p className="text-sm text-slate-500">
+            Master repository: {activeBusiness.contextLabels.productEntity}
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setBizId(
+              activeBusiness.id === 'all'
+                ? operatingCompanies[0]?.id ?? 'all'
+                : activeBusiness.id
+            );
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+        >
+          <Plus className="h-3.5 w-3.5" /> Add Product
+        </button>
       </div>
+
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -115,13 +174,77 @@ export const ProductVaultView: React.FC<{
             {scoped.length === 0 && (
               <tr>
                 <td colSpan={6} className="px-5 py-10 text-center text-xs text-slate-400">
-                  No products in the vault yet for {activeBusiness.shortName}.
+                  No products in the vault yet for {activeBusiness.shortName}. Click &ldquo;Add Product&rdquo; to create one.
                 </td>
               </tr>
             )}
           </tbody>
         </table>
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-slate-900">Add Product to Vault</h2>
+              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSave} className="mt-4 space-y-3.5 text-xs">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-1">
+                  <label className="mb-1 block font-medium text-slate-700">SKU / Code</label>
+                  <input value={sku} onChange={(e) => setSku(e.target.value)} placeholder="BF-001" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+                <div className="col-span-2">
+                  <label className="mb-1 block font-medium text-slate-700">Product Name</label>
+                  <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g., A2 Desi Cow Ghee (500ml)" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Business Unit</label>
+                  <select value={bizId} onChange={(e) => setBizId(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800">
+                    {operatingCompanies.length === 0 && <option value="all">Group Portfolio</option>}
+                    {operatingCompanies.map((b) => <option key={b.id} value={b.id}>{b.shortName}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Category</label>
+                  <input value={category} onChange={(e) => setCategory(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Price (₹)</label>
+                  <input type="number" min={0} value={price} onChange={(e) => setPrice(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Cost (₹)</label>
+                  <input type="number" min={0} value={cost} onChange={(e) => setCost(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Status</label>
+                  <select value={status} onChange={(e) => setStatus(e.target.value as ProductVaultItem['status'])} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-slate-800">
+                    <option value="Active">Active</option>
+                    <option value="R&D">R&amp;D</option>
+                    <option value="Scaling">Scaling</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block font-medium text-slate-700">Specifications</label>
+                <input value={spec} onChange={(e) => setSpec(e.target.value)} placeholder="Shelf life, packaging, MOQ..." className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 font-medium text-slate-600">Cancel</button>
+                <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-800">Save Product</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

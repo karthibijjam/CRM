@@ -38,6 +38,7 @@ interface AdminPanelViewProps {
   onUpdateBusiness: (biz: BusinessUnit) => void;
   onAddUser: (user: TeamNode) => void;
   onUpdateUser: (user: TeamNode) => void;
+  onDeleteUser: (userId: string) => void;
   onToggleRoleModule: (roleId: RoleId, moduleId: ModuleId) => void;
   onToggleRoleFlag: (
     roleId: RoleId,
@@ -49,7 +50,6 @@ interface AdminPanelViewProps {
 type AdminTab = 'startups' | 'users' | 'rbac' | 'system';
 
 const DEFAULT_BUSINESS_STYLE = {
-  accentColor: 'slate',
   badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
   dotClass: 'bg-slate-600',
 };
@@ -64,6 +64,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   onUpdateBusiness,
   onAddUser,
   onUpdateUser,
+  onDeleteUser,
   onToggleRoleModule,
   onToggleRoleFlag,
   onLogAction,
@@ -83,6 +84,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
   const [startupModalOpen, setStartupModalOpen] = useState(false);
   const [editingStartup, setEditingStartup] = useState<BusinessUnit | null>(null);
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [editingUser, setEditingUser] = useState<TeamNode | null>(null);
 
   // Startup Form State
   const [sName, setSName] = useState('');
@@ -184,7 +186,6 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         tagline: sTagline.trim() || `${sSector} Operating Company`,
         status: sStatus,
         enabledModules: NAV_ITEMS.map((m) => m.id).filter((id) => id !== 'admin'),
-        accentColor: DEFAULT_BUSINESS_STYLE.accentColor,
         logoUrl: sLogoUrl.trim() || undefined,
         badgeClass: DEFAULT_BUSINESS_STYLE.badgeClass,
         dotClass: DEFAULT_BUSINESS_STYLE.dotClass,
@@ -208,6 +209,30 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     setStartupModalOpen(false);
   };
 
+  const openNewUser = () => {
+    setEditingUser(null);
+    setUName('');
+    setUEmail('');
+    setUPassword('');
+    setURoleTitle('');
+    setURoleId('bu_head');
+    setUBizId(operatingCompanies[0]?.id ?? 'all');
+    setUReportsTo(team[0]?.id ?? '');
+    setUserModalOpen(true);
+  };
+
+  const openEditUser = (u: TeamNode) => {
+    setEditingUser(u);
+    setUName(u.name);
+    setUEmail(u.email);
+    setUPassword('');
+    setURoleTitle(u.roleTitle);
+    setURoleId(u.roleId);
+    setUBizId(u.businessId);
+    setUReportsTo(u.reportsTo ?? team[0]?.id ?? '');
+    setUserModalOpen(true);
+  };
+
   const handleSaveUser = (e: React.FormEvent) => {
     e.preventDefault();
     if (!uName.trim() || !uEmail.trim()) return;
@@ -215,25 +240,43 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
     const level: 1 | 2 | 3 =
       uRoleId === 'founder' ? 1 : uRoleId === 'bu_head' ? 2 : 3;
 
-    const newUser: TeamNode = {
-      id: `u-${Date.now()}`,
-      name: uName.trim(),
-      email: uEmail.trim().toLowerCase(),
-      password: uPassword || 'welcome123',
-      roleTitle: uRoleTitle.trim() || roleObj?.title || 'Team Member',
-      roleId: uRoleId,
-      businessId: uBizId,
-      reportsTo: uReportsTo || team[0]?.id || null,
-      level,
-      activeTasks: 0,
-      status: 'Active',
-    };
-    onAddUser(newUser);
-    onLogAction('Provisioned user', `${newUser.name} (${newUser.roleTitle})`);
+    if (editingUser) {
+      const updatedUser: TeamNode = {
+        ...editingUser,
+        name: uName.trim(),
+        email: uEmail.trim().toLowerCase(),
+        ...(uPassword ? { password: uPassword } : {}),
+        roleTitle: uRoleTitle.trim() || roleObj?.title || editingUser.roleTitle,
+        roleId: uRoleId,
+        businessId: uBizId,
+        reportsTo: uReportsTo || null,
+        level,
+      };
+      onUpdateUser(updatedUser);
+      onLogAction('Updated user', `${updatedUser.name} (${updatedUser.roleTitle})`);
+    } else {
+      const newUser: TeamNode = {
+        id: `u-${Date.now()}`,
+        name: uName.trim(),
+        email: uEmail.trim().toLowerCase(),
+        password: uPassword || 'welcome123',
+        roleTitle: uRoleTitle.trim() || roleObj?.title || 'Team Member',
+        roleId: uRoleId,
+        businessId: uBizId,
+        reportsTo: uReportsTo || team[0]?.id || null,
+        level,
+        activeTasks: 0,
+        status: 'Active',
+      };
+      onAddUser(newUser);
+      onLogAction('Provisioned user', `${newUser.name} (${newUser.roleTitle})`);
+    }
+
     setUName('');
     setUEmail('');
     setUPassword('');
     setURoleTitle('');
+    setEditingUser(null);
     setUserModalOpen(false);
   };
 
@@ -269,7 +312,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
           <button
             onClick={() => {
               setTab('users');
-              setUserModalOpen(true);
+              openNewUser();
             }}
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
@@ -556,20 +599,40 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                       </td>
                       <td className="px-5 py-3.5 text-right">
                         {!isFounder && (
-                          <button
-                            onClick={() => {
-                              const nextStatus =
-                                u.status === 'Active' ? 'Suspended' : 'Active';
-                              onUpdateUser({ ...u, status: nextStatus });
-                              onLogAction(
-                                `User ${nextStatus.toLowerCase()}`,
-                                u.name
-                              );
-                            }}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
-                          >
-                            {u.status === 'Active' ? 'Suspend' : 'Reactivate'}
-                          </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditUser(u)}
+                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const nextStatus =
+                                  u.status === 'Active' ? 'Suspended' : 'Active';
+                                onUpdateUser({ ...u, status: nextStatus });
+                                onLogAction(
+                                  `User ${nextStatus.toLowerCase()}`,
+                                  u.name
+                                );
+                              }}
+                              className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                            >
+                              {u.status === 'Active' ? 'Suspend' : 'Reactivate'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteUser(u.id);
+                                onLogAction('Removed user', u.name);
+                              }}
+                              className="rounded-lg border border-rose-200 px-2.5 py-1 text-xs font-medium text-rose-600 hover:bg-rose-50"
+                            >
+                              Remove
+                            </button>
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -958,8 +1021,11 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
           <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h2 className="text-sm font-semibold text-slate-900">Invite & Provision User</h2>
+              <h2 className="text-sm font-semibold text-slate-900">
+                {editingUser ? `Edit User — ${editingUser.name}` : 'Invite & Provision User'}
+              </h2>
               <button
+                type="button"
                 onClick={() => setUserModalOpen(false)}
                 className="text-slate-400 hover:text-slate-700"
               >
@@ -990,14 +1056,14 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
               </div>
               <div>
                 <label className="mb-1 block font-medium text-slate-700">
-                  Login Password
+                  {editingUser ? 'New Password (leave blank to keep current)' : 'Login Password'}
                 </label>
                 <input
-                  required
+                  required={!editingUser}
                   type="password"
                   value={uPassword}
                   onChange={(e) => setUPassword(e.target.value)}
-                  placeholder="Initial password for employee login"
+                  placeholder={editingUser ? 'Leave blank to keep existing password' : 'Initial password for employee login'}
                   className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
                 />
               </div>
@@ -1074,7 +1140,7 @@ export const AdminPanelView: React.FC<AdminPanelViewProps> = ({
                   type="submit"
                   className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-800"
                 >
-                  Provision User
+                  {editingUser ? 'Save User' : 'Provision User'}
                 </button>
               </div>
             </form>

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Clock, Lock, Plus, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Clock, Lock, Plus, ShieldCheck, X } from 'lucide-react';
 import {
   BusinessId,
   BusinessUnit,
@@ -119,6 +119,11 @@ export const MyDayView: React.FC<{
               </div>
             );
           })}
+          {scoped.length === 0 && (
+            <div className="px-5 py-10 text-center text-xs text-slate-400">
+              No tasks scheduled yet for {activeBusiness.shortName}. Click &ldquo;Assign New Task&rdquo; to delegate work.
+            </div>
+          )}
         </div>
       </div>
     </div>
@@ -129,9 +134,24 @@ export const MyDayView: React.FC<{
 export const LeadsView: React.FC<{
   businesses: BusinessUnit[];
   activeBusiness: BusinessUnit;
+  team: TeamNode[];
   leads: LeadItem[];
-}> = ({ businesses, activeBusiness, leads }) => {
+  onAddLead: (lead: LeadItem) => void;
+}> = ({ businesses, activeBusiness, team, leads, onAddLead }) => {
   const [stageFilter, setStageFilter] = useState<string>('All');
+  const [modalOpen, setModalOpen] = useState(false);
+  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
+
+  const [lName, setLName] = useState('');
+  const [lCompany, setLCompany] = useState('');
+  const [lBizId, setLBizId] = useState<Exclude<BusinessId, 'all'>>(
+    activeBusiness.id === 'all' ? operatingCompanies[0]?.id ?? 'all' : activeBusiness.id
+  );
+  const [lStage, setLStage] = useState<LeadItem['stage']>('New');
+  const [lValue, setLValue] = useState('0');
+  const [lSource, setLSource] = useState('Inbound');
+  const [lOwner, setLOwner] = useState(team[0]?.name ?? '');
+
   const scoped = leads.filter(
     (l) =>
       (activeBusiness.id === 'all' || l.businessId === activeBusiness.id) &&
@@ -140,29 +160,66 @@ export const LeadsView: React.FC<{
 
   const stages = ['All', 'New', 'Qualified', 'Proposal', 'Negotiation', 'Won'];
 
+  const handleSaveLead = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!lName.trim() || !lCompany.trim()) return;
+    onAddLead({
+      id: `l-${Date.now()}`,
+      name: lName.trim(),
+      company: lCompany.trim(),
+      businessId: lBizId,
+      stage: lStage,
+      value: Number(lValue) || 0,
+      source: lSource.trim() || 'Inbound',
+      owner: lOwner || team[0]?.name || 'Founder',
+      score: 75,
+      lastTouch: 'Just now',
+    });
+    setLName('');
+    setLCompany('');
+    setLValue('0');
+    setModalOpen(false);
+  };
+
   return (
     <div className="space-y-5">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900">Leads & Revenue Pipeline</h1>
+          <h1 className="text-xl font-semibold text-slate-900">Leads &amp; Revenue Pipeline</h1>
           <p className="text-sm text-slate-500">
             Context: {activeBusiness.contextLabels.leadEntity}
           </p>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {stages.map((st) => (
-            <button
-              key={st}
-              onClick={() => setStageFilter(st)}
-              className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
-                stageFilter === st
-                  ? 'bg-slate-900 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {st}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1.5">
+            {stages.map((st) => (
+              <button
+                key={st}
+                onClick={() => setStageFilter(st)}
+                className={`rounded-lg px-2.5 py-1 text-xs font-medium transition ${
+                  stageFilter === st
+                    ? 'bg-slate-900 text-white'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {st}
+              </button>
+            ))}
+          </div>
+          <button
+            onClick={() => {
+              setLBizId(
+                activeBusiness.id === 'all'
+                  ? operatingCompanies[0]?.id ?? 'all'
+                  : activeBusiness.id
+              );
+              setLOwner(team[0]?.name ?? '');
+              setModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Lead
+          </button>
         </div>
       </div>
 
@@ -211,9 +268,76 @@ export const LeadsView: React.FC<{
                 </tr>
               );
             })}
+            {scoped.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-5 py-10 text-center text-xs text-slate-400">
+                  No leads added yet for {activeBusiness.shortName}. Click &ldquo;Add Lead&rdquo; to create your first opportunity.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-slate-900">Add New Lead</h2>
+              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveLead} className="mt-4 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Contact Name</label>
+                  <input required value={lName} onChange={(e) => setLName(e.target.value)} placeholder="e.g., Rahul Sharma" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Company / Account</label>
+                  <input required value={lCompany} onChange={(e) => setLCompany(e.target.value)} placeholder="e.g., FreshMart Retail" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Business Unit</label>
+                  <select value={lBizId} onChange={(e) => setLBizId(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800">
+                    {operatingCompanies.length === 0 && <option value="all">Group Portfolio</option>}
+                    {operatingCompanies.map((b) => <option key={b.id} value={b.id}>{b.shortName}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Deal Value (₹)</label>
+                  <input type="number" min={0} value={lValue} onChange={(e) => setLValue(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Stage</label>
+                  <select value={lStage} onChange={(e) => setLStage(e.target.value as LeadItem['stage'])} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-slate-800">
+                    {stages.filter((s) => s !== 'All').map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Source</label>
+                  <input value={lSource} onChange={(e) => setLSource(e.target.value)} className="w-full rounded-lg border border-slate-200 px-2.5 py-2 text-slate-900" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Owner</label>
+                  <select value={lOwner} onChange={(e) => setLOwner(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-slate-800">
+                    {team.map((m) => <option key={m.id} value={m.name}>{m.name}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 font-medium text-slate-600">Cancel</button>
+                <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-800">Save Lead</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -224,14 +348,27 @@ export const PaymentsView: React.FC<{
   activeBusiness: BusinessUnit;
   activeRole: RoleDefinition;
   payments: PaymentRecord[];
-}> = ({ businesses, activeBusiness, activeRole, payments }) => {
+  onAddPayment: (payment: PaymentRecord) => void;
+}> = ({ businesses, activeBusiness, activeRole, payments, onAddPayment }) => {
+  const [modalOpen, setModalOpen] = useState(false);
+  const operatingCompanies = businesses.filter((b) => b.id !== 'all');
+
+  const [pRef, setPRef] = useState('');
+  const [pCustomer, setPCustomer] = useState('');
+  const [pBizId, setPBizId] = useState<Exclude<BusinessId, 'all'>>(
+    activeBusiness.id === 'all' ? operatingCompanies[0]?.id ?? 'all' : activeBusiness.id
+  );
+  const [pAmount, setPAmount] = useState('0');
+  const [pMethod, setPMethod] = useState<PaymentRecord['method']>('Razorpay');
+  const [pStatus, setPStatus] = useState<PaymentRecord['status']>('Settled');
+
   if (!activeRole.canViewFinancials) {
     return (
       <div className="flex flex-col items-center justify-center rounded-xl border border-slate-200 bg-white py-20 text-center">
         <Lock className="mb-3 h-7 w-7 text-slate-300" />
         <h2 className="text-base font-semibold text-slate-900">Access Restricted</h2>
         <p className="mt-1 text-sm text-slate-500">
-          Payments & Billing requires Founder or Business Unit Head permissions.
+          Payments &amp; Billing requires Founder or Business Unit Head permissions.
         </p>
       </div>
     );
@@ -242,13 +379,51 @@ export const PaymentsView: React.FC<{
       ? payments
       : payments.filter((p) => p.businessId === activeBusiness.id);
 
+  const handleSavePayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pCustomer.trim()) return;
+    onAddPayment({
+      id: `p-${Date.now()}`,
+      reference: pRef.trim() || `INV-${Date.now().toString().slice(-5)}`,
+      customer: pCustomer.trim(),
+      businessId: pBizId,
+      amount: Number(pAmount) || 0,
+      method: pMethod,
+      status: pStatus,
+      date: new Date().toLocaleDateString('en-IN', {
+        month: 'short',
+        day: '2-digit',
+        year: 'numeric',
+      }),
+    });
+    setPRef('');
+    setPCustomer('');
+    setPAmount('0');
+    setModalOpen(false);
+  };
+
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold text-slate-900">Payments & Collections</h1>
-        <p className="text-sm text-slate-500">
-          Incoming settlements, distributor invoices & SaaS subscriptions across businesses
-        </p>
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">Payments &amp; Collections</h1>
+          <p className="text-sm text-slate-500">
+            Incoming settlements, distributor invoices &amp; SaaS subscriptions across businesses
+          </p>
+        </div>
+        <button
+          onClick={() => {
+            setPBizId(
+              activeBusiness.id === 'all'
+                ? operatingCompanies[0]?.id ?? 'all'
+                : activeBusiness.id
+            );
+            setModalOpen(true);
+          }}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+        >
+          <Plus className="h-3.5 w-3.5" /> Record Payment
+        </button>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
@@ -299,9 +474,77 @@ export const PaymentsView: React.FC<{
                 </tr>
               );
             })}
+            {scoped.length === 0 && (
+              <tr>
+                <td colSpan={7} className="px-5 py-10 text-center text-xs text-slate-400">
+                  No payments recorded yet for {activeBusiness.shortName}. Click &ldquo;Record Payment&rdquo; to add one.
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       </div>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h2 className="text-sm font-semibold text-slate-900">Record Payment</h2>
+              <button type="button" onClick={() => setModalOpen(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePayment} className="mt-4 space-y-3.5 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Customer / Account</label>
+                  <input required value={pCustomer} onChange={(e) => setPCustomer(e.target.value)} placeholder="e.g., Apollo Retail" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Invoice / Ref</label>
+                  <input value={pRef} onChange={(e) => setPRef(e.target.value)} placeholder="INV-001" className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Business Unit</label>
+                  <select value={pBizId} onChange={(e) => setPBizId(e.target.value)} className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800">
+                    {operatingCompanies.length === 0 && <option value="all">Group Portfolio</option>}
+                    {operatingCompanies.map((b) => <option key={b.id} value={b.id}>{b.shortName}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Amount (₹)</label>
+                  <input required type="number" min={0} value={pAmount} onChange={(e) => setPAmount(e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Method</label>
+                  <select value={pMethod} onChange={(e) => setPMethod(e.target.value as PaymentRecord['method'])} className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800">
+                    <option value="Razorpay">Razorpay</option>
+                    <option value="Stripe">Stripe</option>
+                    <option value="Wire / ACH">Wire / ACH</option>
+                    <option value="Distributor Net-30">Distributor Net-30</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block font-medium text-slate-700">Status</label>
+                  <select value={pStatus} onChange={(e) => setPStatus(e.target.value as PaymentRecord['status'])} className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-slate-800">
+                    <option value="Settled">Settled</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Overdue">Overdue</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setModalOpen(false)} className="rounded-lg border border-slate-200 px-3.5 py-2 font-medium text-slate-600">Cancel</button>
+                <button type="submit" className="rounded-lg bg-slate-900 px-4 py-2 font-medium text-white hover:bg-slate-800">Save Payment</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -1,5 +1,6 @@
 -- Add assignee, drafting, and scheduled review fields to content_items
 alter table public.content_items
+  add column if not exists serial_no integer null,
   add column if not exists assigned_to text null,
   add column if not exists draft_body text null,
   add column if not exists brief_notes text null,

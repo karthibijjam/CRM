@@ -1,51 +1,36 @@
 import React, { useState } from 'react';
 import { Layers, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { verifyCrmLogin } from '../lib/crmRepository';
 import { TeamNode } from '../types/crm';
 
 interface LoginPageProps {
-  team: TeamNode[];
   onLoginSuccess: (user: TeamNode) => void;
 }
 
-export const LoginPage: React.FC<LoginPageProps> = ({
-  team,
-  onLoginSuccess,
-}) => {
+export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setLoading(true);
+    const res = await verifyCrmLogin(email, password);
+    setLoading(false);
 
-    const normalizedEmail = email.trim().toLowerCase();
-    const matched = team.find(
-      (u) => u.email.trim().toLowerCase() === normalizedEmail
-    );
-
-    if (!matched) {
-      setError('No account found with this email. Contact your Founder/Admin.');
+    if (!res.ok || !res.user) {
+      setError(res.error || 'Invalid credentials.');
       return;
     }
 
-    if (matched.status === 'Suspended') {
-      setError('This account has been suspended by the Founder.');
-      return;
-    }
-
-    if (matched.password && matched.password !== password) {
-      setError('Incorrect password. Please try again.');
-      return;
-    }
-
-    onLoginSuccess(matched);
+    onLoginSuccess(res.user);
   };
 
   return (
     <div className="flex min-h-screen w-screen items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-7 shadow-xl">
-        {/* Brand */}
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-900 text-white shadow-sm">
             <Layers className="h-5 w-5" />
@@ -111,9 +96,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           <button
             type="submit"
-            className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800"
+            disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-60"
           >
-            <ShieldCheck className="h-4 w-4" /> Sign In to Strata OS
+            <ShieldCheck className="h-4 w-4" />
+            {loading ? 'Signing In...' : 'Sign In to Strata OS'}
           </button>
         </form>
       </div>

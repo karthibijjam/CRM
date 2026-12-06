@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { BusinessId, BusinessUnit, TaskItem, TeamNode } from '../types/crm';
 
@@ -21,27 +21,37 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
 }) => {
   const operatingCompanies = businesses.filter((b) => b.id !== 'all');
   const [title, setTitle] = useState('');
-  const [businessId, setBusinessId] = useState<Exclude<BusinessId, 'all'>>(
-    defaultBusinessId === 'all'
-      ? operatingCompanies[0]?.id ?? 'all'
-      : defaultBusinessId
-  );
-  const [assignee, setAssignee] = useState(team[0]?.name ?? '');
+  const [businessId, setBusinessId] = useState<Exclude<BusinessId, 'all'>>('all');
+  const [assignee, setAssignee] = useState('');
   const [priority, setPriority] = useState<'P0' | 'P1' | 'P2'>('P1');
   const [dueTime, setDueTime] = useState('03:00 PM');
+
+  useEffect(() => {
+    if (!open) return;
+    setTitle('');
+    setBusinessId(
+      defaultBusinessId === 'all'
+        ? operatingCompanies[0]?.id ?? 'all'
+        : defaultBusinessId
+    );
+    setAssignee(team[0]?.name ?? '');
+    setPriority('P1');
+    setDueTime('03:00 PM');
+  }, [open, defaultBusinessId]);
 
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
+    const assignedMember = team.find((m) => m.name === assignee);
     onCreate({
       id: `t-${Date.now()}`,
       title: title.trim(),
       businessId,
       module: 'my_day',
-      assignee,
-      assigneeRole: 'Team Lead',
+      assignee: assignee || 'Unassigned',
+      assigneeRole: assignedMember?.roleTitle ?? 'Team Member',
       dueTime,
       priority,
       status: 'Scheduled',
@@ -56,7 +66,11 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
       <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl">
         <div className="flex items-center justify-between border-b border-slate-100 pb-3">
           <h2 className="text-sm font-semibold text-slate-900">Delegate Task to Team</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700">
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-700"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -83,6 +97,9 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
                 }
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:outline-none"
               >
+                {operatingCompanies.length === 0 && (
+                  <option value="all">Group Portfolio</option>
+                )}
                 {operatingCompanies.map((b) => (
                   <option key={b.id} value={b.id}>
                     {b.shortName} ({b.sector})
@@ -112,6 +129,7 @@ export const DelegateTaskModal: React.FC<DelegateTaskModalProps> = ({
                 onChange={(e) => setAssignee(e.target.value)}
                 className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-800 focus:outline-none"
               >
+                {team.length === 0 && <option value="">Unassigned</option>}
                 {team.map((m) => (
                   <option key={m.id} value={m.name}>
                     {m.name}

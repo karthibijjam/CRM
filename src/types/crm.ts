@@ -26,7 +26,6 @@ export interface BusinessUnit {
   tagline: string;
   status?: 'Active' | 'Incubating' | 'Paused';
   enabledModules?: ModuleId[];
-  accentColor: string; // tailwind color key e.g. 'emerald', 'indigo', 'sky', 'amber', 'slate'
   logoUrl?: string;
   badgeClass: string;
   dotClass: string;
@@ -140,6 +139,7 @@ export type ReviewStatus = 'Pending' | 'Changes Requested' | 'Approved';
 
 export interface ContentItem {
   id: string;
+  serialNo?: number;
   title: string;
   businessId: Exclude<BusinessId, 'all'>;
   channel: 'Instagram' | 'YouTube' | 'LinkedIn' | 'Blog / Docs' | 'Meta Ads' | 'Email';

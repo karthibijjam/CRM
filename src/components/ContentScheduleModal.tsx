@@ -56,6 +56,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
   const operatingCompanies = businesses.filter((b) => b.id !== 'all');
 
   const [fTitle, setFTitle] = useState('');
+  const [fSerialNo, setFSerialNo] = useState('');
   const [fBizId, setFBizId] = useState<Exclude<BusinessId, 'all'>>('all');
   const [fChannel, setFChannel] = useState<ContentItem['channel']>('Instagram');
   const [fFormat, setFFormat] = useState('Reel / Short');
@@ -68,6 +69,9 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
     if (!open) return;
     if (editingItem) {
       setFTitle(editingItem.title);
+      setFSerialNo(
+        editingItem.serialNo !== undefined ? String(editingItem.serialNo) : ''
+      );
       setFBizId(editingItem.businessId);
       setFChannel(editingItem.channel);
       setFFormat(editingItem.format);
@@ -77,6 +81,7 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       setFAssignedTo(editingItem.assignedTo ?? '');
     } else {
       setFTitle('');
+      setFSerialNo('');
       setFBizId(
         activeBusiness.id === 'all'
           ? operatingCompanies[0]?.id ?? 'all'
@@ -89,16 +94,22 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
       setFOwner(currentUserName ?? team[0]?.name ?? '');
       setFAssignedTo(team[0]?.name ?? '');
     }
-  }, [open, editingItem, prefillDate, activeBusiness.id, currentUserName]);
+    // Only initialize when modal opens or editingItem changes so background syncs don't reset inputs
+  }, [open, editingItem]);
 
   if (!open) return null;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!fTitle.trim()) return;
+    const parsedSerial = fSerialNo.trim() ? Number(fSerialNo.trim()) : undefined;
     const item: ContentItem = {
       ...(editingItem ?? {}),
       id: editingItem ? editingItem.id : `c-${Date.now()}`,
+      serialNo:
+        parsedSerial !== undefined && !Number.isNaN(parsedSerial)
+          ? parsedSerial
+          : undefined,
       title: fTitle.trim(),
       businessId: fBizId,
       channel: fChannel,
@@ -125,17 +136,32 @@ export const ContentScheduleModal: React.FC<ContentScheduleModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3.5 text-xs">
-          <div>
-            <label className="mb-1 block font-medium text-slate-700">
-              Content / Campaign Title
-            </label>
-            <input
-              required
-              value={fTitle}
-              onChange={(e) => setFTitle(e.target.value)}
-              placeholder="e.g., Product Launch Teaser Reel"
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
-            />
+          <div className="grid grid-cols-4 gap-3">
+            <div className="col-span-1">
+              <label className="mb-1 block font-medium text-slate-700">
+                Serial No.
+              </label>
+              <input
+                type="number"
+                min={1}
+                value={fSerialNo}
+                onChange={(e) => setFSerialNo(e.target.value)}
+                placeholder="e.g. 1"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+              />
+            </div>
+            <div className="col-span-3">
+              <label className="mb-1 block font-medium text-slate-700">
+                Content / Campaign Title
+              </label>
+              <input
+                required
+                value={fTitle}
+                onChange={(e) => setFTitle(e.target.value)}
+                placeholder="e.g., Product Launch Teaser Reel"
+                className="w-full rounded-lg border border-slate-200 px-3 py-2 text-slate-900 focus:outline-none"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
